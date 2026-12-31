@@ -134,6 +134,13 @@ The **Tests** button opens a modal that runs built-in deterministic checks on fr
 8. **TeleOp gate fires + scores from a shooting spot** — teleports sandbox TeleOp to the Red audience-side spot, scripts arm/auto-aim/flywheel/feed, checks it locks, passes the chance gate, fires and scores.
 9. **Match log + CSV export helpers** — runs an accelerated empty match and checks a `MatchRecord` plus both CSV builders (including `brier_score`).
 10. **TeleOp shot-chance gate (default start)** — initializes/starts sandbox `ByteKnightsTeleOp` at the default left-wall start, scripts inputs, and checks the run stays error-free with `ShotChance:`/`Feed:` telemetry (gate holds at 0%).
+11. **G402 AUTO cross-midfield major foul** — enters the Blue half during Red AUTO, checks one G402 major foul (+20 to the opponent), own score unchanged, and repeated crossings do not add extra fouls.
+12. **Sandbox rule warnings do not become fouls** — over-capacity in sandbox logs the verbal warning and a sandbox no-penalty note with zero fouls.
+13. **G407 exact capacity boundary** — exactly 4 controlled elements stays legal; adding a 5th triggers the warning and one G407 major foul.
+14. **NECTAR unlock by HIVE TIP + final 60 s window** — locked early, 1 entry unlocked per HIVE TIP, remaining entries open in the last 60 s, and late NECTAR draws no G410.
+15. **FLOWER bottom NECTAR bonus + ownership** — bottom-most qualifying NECTAR gives +5, top-most NECTAR owns the FLOWER for 2 pts per qualifying element, and a later opponent NECTAR denies ownership while keeping the bottom bonus.
+16. **AUTO LEAVE + PARK and TELEOP PARK awards** — a robot clear of the wall inside its LOADING ZONE earns AUTO LEAVE +3, AUTO PARK +5, TELEOP PARK +5, and matching final record flags.
+17. **Match end settlement, foul points & MatchRecord consistency** — fouls add points only to the opponent, a late CELL element scores +2, and the settled final score matches the recorded `MatchRecord` (points, fouls, cell/garden counts).
 
 Programmatically, the same checks are exported from `src/sim/scenarios.ts` as `listScenarios()` / `runAllScenarios()`.
 

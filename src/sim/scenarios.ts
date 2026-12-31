@@ -65,6 +65,21 @@ function advanceQuickMatchToTeleop(ds: DriverStation, teleopLeft = 120): boolean
   return ds.matchState === 'teleop';
 }
 
+function finishTeleopAndSettle(ds: DriverStation, teleopLeft = 0.15): boolean {
+  ds.teleopLeft = teleopLeft;
+  let steps = 0;
+  while (ds.matchState === 'teleop' && steps < 600) {
+    ds.fixedStep(1 / 60);
+    steps++;
+  }
+  steps = 0;
+  while (ds.world.finalScore === null && steps < 1800) {
+    ds.fixedStep(1 / 60);
+    steps++;
+  }
+  return ds.matchState === 'ended' && ds.world.finalScore !== null;
+}
+
 function runAutoScenario(alliance: 'red' | 'blue', autoClass: string): ScenarioRunResult {
   const ds = makeDS(alliance, autoClass, 0);
   const init = ds.initAuto();
@@ -364,6 +379,231 @@ const SCENARIOS: Scenario[] = [
       return {
         pass: ok,
         detail: run ? `status=${run.status}${run.error ? ' error=' + run.error : ''} shots=${ds.world.shotLog.length} gateTelemetry=${/ShotChance:/.test(lines) && /Feed:/.test(lines)}` : 'no run',
+      };
+    },
+  },
+  {
+    id: 'g402-auto-midfield',
+    name: 'G402 AUTO cross-midfield major foul',
+    description: 'Entering the opposing half during AUTO logs one G402 major foul (20 points to opponent) and never adds to own score.',
+    run: () => {
+      const ds = makeDS();
+      const start = ds.startMatch();
+      if (!start.ok) return { pass: false, detail: `START failed: ${start.error}` };
+      ds.countdownLeft = 0;
+      for (let i = 0; i < 5; i++) ds.fixedStep(1 / 60);
+      const w = ds.world;
+      w.teleportRobot(0.25, 0, 0); // +x is the Blue half; Red is not allowed here in AUTO
+      for (let i = 0; i < 5; i++) ds.fixedStep(1 / 60);
+      const first = w.computeScore();
+      const f1 = w.fouls.filter((f) => f.rule === 'G402');
+      w.teleportRobot(-0.25, 0, 0);
+      for (let i = 0; i < 3; i++) ds.fixedStep(1 / 60);
+      w.teleportRobot(0.3, 0.1, 0);
+      for (let i = 0; i < 3; i++) ds.fixedStep(1 / 60);
+      const f2 = w.fouls.filter((f) => f.rule === 'G402');
+      const ownTotal = first.auto.total + first.teleop.total;
+      const ok =
+        ds.matchState === 'auto' && f1.length === 1 && f1[0].type === 'major' && f1[0].points === 20 &&
+        first.foulPointsToOpponent === 20 && first.matchTotal === ownTotal && f2.length === 1;
+      return {
+        pass: ok,
+        detail: `state=${ds.matchState} G402fouls=${f2.length}${f1[0] ? ` ${f1[0].type} +${f1[0].points}` : ''} own=${first.matchTotal} oppFoulPts=${first.foulPointsToOpponent}`,
+      };
+    },
+  },
+  {
+    id: 'sandbox-no-fouls',
+    name: 'Sandbox rule warnings do not become fouls',
+    description: 'Over-capacity in sandbox logs the verbal warning and a sandbox no-penalty note without adding any foul.',
+    run: () => {
+      const ds = makeDS();
+      ds.enterSandbox();
+      const w = ds.world;
+      w.sandboxClearMagazine();
+      w.sandboxLoadMagazine('pollen', 5);
+      for (let i = 0; i < 100; i++) ds.fixedStep(1 / 60);
+      const warned = w.events.some((e) => e.severity === 'warn' && e.msg.includes('G407 VERBAL WARNING'));
+      const noPenalty = w.events.some((e) => e.severity === 'warn' && e.msg.includes('sandbox — no penalty'));
+      const score = w.computeScore();
+      const ok = warned && noPenalty && w.fouls.length === 0 && score.foulPointsToOpponent === 0;
+      return {
+        pass: ok,
+        detail: `warned=${warned} noPenaltyNote=${noPenalty} fouls=${w.fouls.length} foulPts=${score.foulPointsToOpponent}`,
+      };
+    },
+  },
+  {
+    id: 'g407-boundary',
+    name: 'G407 exact capacity boundary (4 legal, 5 foul)',
+    description: 'Holding exactly 4 elements stays legal; adding a 5th triggers the warning and one major G407 foul.',
+    run: () => {
+      const ds = makeDS();
+      if (!advanceQuickMatchToTeleop(ds)) return { pass: false, detail: 'did not reach TELEOP' };
+      const w = ds.world;
+      w.sandboxClearMagazine();
+      w.sandboxLoadMagazine('pollen', 4);
+      for (let i = 0; i < 100; i++) ds.fixedStep(1 / 60);
+      const warn4 = w.events.some((e) => e.msg.includes('G407 VERBAL WARNING'));
+      const fouls4 = w.fouls.filter((f) => f.rule === 'G407').length;
+      w.sandboxClearMagazine();
+      w.sandboxLoadMagazine('pollen', 5);
+      for (let i = 0; i < 100; i++) ds.fixedStep(1 / 60);
+      const g407 = w.fouls.filter((f) => f.rule === 'G407');
+      const ok = !warn4 && fouls4 === 0 && g407.length === 1 && g407[0].type === 'major';
+      return {
+        pass: ok,
+        detail: `at4: warn=${warn4} fouls=${fouls4}; at5: fouls=${g407.length}${g407[0] ? ' ' + g407[0].type : ''}`,
+      };
+    },
+  },
+  {
+    id: 'nectar-unlock-window',
+    name: 'NECTAR unlock by HIVE TIP + final 60 s window',
+    description: 'NECTAR stays locked early, one entry unlocks per HIVE TIP, all remaining entries unlock in the last 60 s, and late NECTAR does not draw G410.',
+    run: () => {
+      const ds = makeDS();
+      if (!advanceQuickMatchToTeleop(ds, 120)) return { pass: false, detail: 'did not reach TELEOP' };
+      const w = ds.world;
+      const locked = w.nectarAllowedReason();
+      const earlyEnter = w.enterNectar();
+      w.startTip('red');
+      for (let i = 0; i < 30; i++) ds.fixedStep(1 / 60);
+      const tipCount = w.hives.red.tipCount;
+      const unlocked = w.nectarAllowedReason();
+      const first = w.enterNectar();
+      const secondEarly = w.enterNectar();
+      ds.teleopLeft = 30;
+      ds.fixedStep(1 / 60);
+      const late = w.nectarAllowedReason();
+      const third = w.enterNectar();
+      const b = w.spawnFreeBall('nectarRed', 0, 0, 0.2);
+      (w as any).ballIntoFlower(b, field.flowers[0].id);
+      const g410 = w.fouls.filter((f) => f.rule === 'G410').length;
+      const ok =
+        !locked.ok && !earlyEnter && tipCount === 1 && unlocked.ok && first && !secondEarly &&
+        late.ok && late.reason.includes('Last 60 s') && third && g410 === 0;
+      return {
+        pass: ok,
+        detail: `locked=${!locked.ok} tip=${tipCount} first=${first} secondEarly=${secondEarly} lateOpen=${late.ok} lateReason="${late.reason}" G410=${g410}`,
+      };
+    },
+  },
+  {
+    id: 'flower-ownership-bottom',
+    name: 'FLOWER bottom NECTAR bonus + ownership',
+    description: 'Bottom-most qualifying NECTAR earns +5 for its alliance; top-most qualifying NECTAR owns the FLOWER and 2 pts per qualifying element.',
+    run: () => {
+      const ds = makeDS();
+      ds.enterSandbox();
+      const w = ds.world;
+      const fid = field.flowers[0].id;
+      w.flowers[fid] = [];
+      const add = (kind: 'pollen' | 'nectarRed' | 'nectarBlue') => {
+        const b = w.spawnFreeBall(kind, 0, 0, 0.2);
+        (w as any).ballIntoFlower(b, fid);
+      };
+      add('pollen');
+      add('pollen');
+      add('pollen');
+      add('nectarRed');
+      const before = w.computeScore().flowers.find((f) => f.id === fid);
+      add('nectarBlue');
+      const after = w.computeScore().flowers.find((f) => f.id === fid);
+      const ok =
+        !!before && !!after && before.owner === 'red' && before.bottomNectar === 'red' &&
+        before.nectarOwn === 1 && before.nectarEnemy === 0 && before.balls >= 3 &&
+        before.bottomBonus === 5 && before.ownedPoints === before.balls * 2 &&
+        after.owner === 'blue' && after.bottomNectar === 'red' && after.nectarOwn === 1 &&
+        after.nectarEnemy === 1 && after.ownedPoints === 0 && after.bottomBonus === 5 && after.balls >= before.balls;
+      return {
+        pass: ok,
+        detail: before && after
+          ? `redTop: owner=${before.owner} balls=${before.balls} own=${before.ownedPoints} bottom=${before.bottomBonus}; blueTop: owner=${after.owner} balls=${after.balls} own=${after.ownedPoints} bottom=${after.bottomBonus}`
+          : 'flower not scored',
+      };
+    },
+  },
+  {
+    id: 'leave-park-awards',
+    name: 'AUTO LEAVE + PARK and TELEOP PARK awards',
+    description: 'A robot clear of the wall in its LOADING ZONE earns AUTO LEAVE +3, AUTO PARK +5, and TELEOP PARK +5 with matching final record.',
+    run: () => {
+      const ds = makeDS();
+      const start = ds.startMatch();
+      if (!start.ok) return { pass: false, detail: `START failed: ${start.error}` };
+      ds.countdownLeft = 0;
+      for (let i = 0; i < 5; i++) ds.fixedStep(1 / 60);
+      const w = ds.world;
+      // Red loading zone centre area, turned 90 deg so the chassis is clear of the glass.
+      w.teleportRobot(-1.55, 0.895, 90);
+      for (let i = 0; i < 5; i++) ds.fixedStep(1 / 60);
+      const clearOfWall = !w.robot.touchingWall;
+      const inZone = w.robotOverlapsRect(field.loadingZones.red);
+      ds.autoLeft = 0.15;
+      let steps = 0;
+      while (ds.matchState === 'auto' && steps < 600) {
+        ds.fixedStep(1 / 60);
+        steps++;
+      }
+      const snap = w.autoSnapshot;
+      ds.transitionLeft = 0.15;
+      steps = 0;
+      while (ds.matchState === 'transition' && steps < 600) {
+        ds.fixedStep(1 / 60);
+        steps++;
+      }
+      const reachedTeleop = ds.matchState === 'teleop';
+      const settled = reachedTeleop && finishTeleopAndSettle(ds, 0.15);
+      const final = w.finalScore;
+      const rec = w.matchLog[w.matchLog.length - 1];
+      const autoOk = !!snap && snap.auto.leave === 3 && snap.auto.park === 5 && snap.auto.total === 8;
+      const finalOk = !!final && !!rec && final.teleop.park === 5 &&
+        rec.autoPts === final.auto.total && rec.teleopPts === final.teleop.total && rec.totalPts === final.matchTotal &&
+        rec.autoLeave && rec.autoPark && rec.teleopPark;
+      const ok = clearOfWall && inZone && autoOk && settled && finalOk;
+      return {
+        pass: ok,
+        detail: `clearWall=${clearOfWall} inZone=${inZone} auto=${snap?.auto.total ?? 'none'}(leave=${snap?.auto.leave ?? '-'} park=${snap?.auto.park ?? '-'}) telePark=${final?.teleop.park ?? '-'} matchTotal=${final?.matchTotal ?? '-'} recordMatch=${finalOk}`,
+      };
+    },
+  },
+  {
+    id: 'match-final-record',
+    name: 'Match end settlement, foul points & MatchRecord consistency',
+    description: 'Fouls add points only to the opponent, a late CELL element scores, and the final settled MatchRecord matches computeScore().',
+    run: () => {
+      const ds = makeDS();
+      if (!advanceQuickMatchToTeleop(ds, 30)) return { pass: false, detail: 'did not reach TELEOP' };
+      const w = ds.world;
+      const base = w.computeScore();
+      const ownBefore = base.matchTotal;
+      w.addFoul('TEST-MAJOR', 'scenario major foul', 'major', 0);
+      w.addFoul('TEST-MINOR', 'scenario minor foul', 'minor', 0);
+      const afterFoul = w.computeScore();
+      const foulOk =
+        afterFoul.fouls.length === 2 && afterFoul.foulPointsToOpponent === 25 &&
+        afterFoul.matchTotal === ownBefore && afterFoul.matchTotal === afterFoul.auto.total + afterFoul.teleop.total;
+      const b = w.spawnFreeBall('pollen', 0, 0, 0.2);
+      (w as any).ballIntoCell(b, 'red', w.hives.red.upSide);
+      const afterCell = w.computeScore();
+      const cellDelta = afterCell.teleop.cell - base.teleop.cell;
+      const settled = finishTeleopAndSettle(ds, 0.15);
+      const final = w.finalScore;
+      const rec = w.matchLog[w.matchLog.length - 1];
+      const recOk =
+        settled && ds.matchState === 'ended' && !!final && !!rec &&
+        final.matchTotal === final.auto.total + final.teleop.total &&
+        rec.totalPts === final.matchTotal && rec.autoPts === final.auto.total && rec.teleopPts === final.teleop.total &&
+        rec.fouls === final.fouls.length && rec.foulPts === final.foulPointsToOpponent &&
+        rec.cellElements === final.cellCount && rec.gardenElements === final.gardenCount &&
+        rec.fouls === 2 && rec.foulPts === 25;
+      const ok = foulOk && cellDelta === 2 && recOk;
+      return {
+        pass: ok,
+        detail: foulOk && final && rec
+          ? `fouls=${rec.fouls} (+${rec.foulPts} opponent) cellDelta=+${cellDelta} final=${final.matchTotal} record=${rec.totalPts} phase=${ds.matchState}`
+          : `foulOk=${foulOk} cellDelta=${cellDelta} settled=${settled} finalScore=${!!final} record=${!!rec} phase=${ds.matchState}`,
       };
     },
   },
