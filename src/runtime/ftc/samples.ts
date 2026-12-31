@@ -94,6 +94,9 @@ public class ByteKnightsTeleOp extends LinearOpMode {
     static final double AXIS_FWD_M = -0.04045;          // turret centre 40.45 mm behind drive centre
     static final double CAMERA_FWD_M = 0.155;           // camera ahead of turret centre
     static final double OPEN_TAG_DY_M = 0.1026;         // opening centre is farther from mid-field than the tag cluster
+    // Pinpoint reports Pedro Pathing field coordinates: origin bottom-left, 0..141.5 in,
+    // +x right, +y up, heading CCW (0 = +x). Convert to centred metres for the Limelight math.
+    static final double PEDRO_CENTER_IN = 70.75;
 
     // ---------- Hardware ----------
     private DcMotorEx leftFront, rightFront, leftRear, rightRear;
@@ -281,7 +284,7 @@ public class ByteKnightsTeleOp extends LinearOpMode {
             telemetry.addData("Status", "INITIALIZED - press START");
             telemetry.addData("Held", heldBalls + " / 4");
             telemetry.addData("Preload", "4 POLLEN - press Y to spin up, A to open gate");
-            telemetry.addData("Pose (in)", String.format("%.1f, %.1f, %.0f deg",
+            telemetry.addData("Pose Pedro (in)", String.format("%.1f, %.1f, %.0f deg",
                 pinpoint.getPosition().getX(DistanceUnit.INCH),
                 pinpoint.getPosition().getY(DistanceUnit.INCH),
                 pinpoint.getHeading(AngleUnit.DEGREES)));
@@ -323,8 +326,8 @@ public class ByteKnightsTeleOp extends LinearOpMode {
             double headingDeg = pinpoint.getHeading(AngleUnit.DEGREES);
             double pxIn = pinpoint.getPosition().getX(DistanceUnit.INCH);
             double pyIn = pinpoint.getPosition().getY(DistanceUnit.INCH);
-            double pxM = pxIn * 0.0254;
-            double pyM = pyIn * 0.0254;
+            double pxM = (pxIn - PEDRO_CENTER_IN) * 0.0254;
+            double pyM = (pyIn - PEDRO_CENTER_IN) * 0.0254;
             // Field velocity from Pinpoint pose deltas (used by the shot-chance gate).
             double velX = 0.0;
             double velY = 0.0;
@@ -587,7 +590,7 @@ public class ByteKnightsTeleOp extends LinearOpMode {
             double py = pinpoint.getPosition().getY(DistanceUnit.INCH);
             double ph = pinpoint.getHeading(AngleUnit.DEGREES);
             telemetry.addLine("== ByteKnights V4 | BIOBUZZ TeleOp ==");
-            telemetry.addData("Pose", String.format("x %.1f  y %.1f in  h %.0f deg", px, py, ph));
+            telemetry.addData("Pose (Pedro)", String.format("x %.1f  y %.1f in  h %.0f deg", px, py, ph));
             telemetry.addData("IMU", String.format("%.1f deg", ypr.getYaw(AngleUnit.DEGREES)));
             telemetry.addData("Drive", String.format("FIELD-CENTRIC  h %.0f deg", headingDeg));
             telemetry.addData("Held", heldBalls + " / 4");
@@ -652,24 +655,26 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * ByteKnights V4 2026-27 - BIOBUZZ RED autonomous (designed for the "Red Left wall mid" start).
  * Uses Pedro Pathing path following (Follower + PathBuilder + BezierCurve/BezierLine).
  *
- * G402: during AUTO the red side is FIELD columns A-C (field x < 0), blue is D-F (x > 0).
- * Every waypoint and shot below stays on the RED half (field x < 0) — the robot never
+ * G402: during AUTO the red side is FIELD columns A-C (field x < 70.75 in), blue is D-F (x > 70.75 in).
+ * Every waypoint and shot below stays on the RED half (x < 70.75 in) — the robot never
  * crosses mid-field.
  *
  * 1. LEAVE: drive off the perimeter wall (+3)
- * 2. Follow the Pedro path to the audience-side RED shooting spot (-55, -45) in and launch
+ * 2. Follow the Pedro path to the audience-side RED shooting spot (15.75, 25.75) in and launch
  *    the 4 preloaded POLLEN at the RED HIVE near CELL with Limelight auto-aim. That CELL
  *    already holds 3 staged NECTAR (123.8 g), so 3 POLLEN (74.8 g) reach 198.7 g >= 187 g
  *    and tip the HIVE (+20) — the 4th pollen bounces/falls clear while the HIVE flips.
  * 3. Follow the intake path sweeping the 4 POLLEN in the RED GARDEN, drive around the
- *    left/back of the HIVE (all x < 0) to the far-side RED shooting spot (-40, +58) in,
+ *    left/back of the HIVE (all x < 70.75 in) to the far-side RED shooting spot (30.75, 128.75) in,
  *    and launch them at the fresh up (far) CELL.
  * 4. Follow the final path to PARK in the RED LOADING ZONE (+5)
  *
- * Coordinates are field-centred inches (Audience right = +x, away from audience = +y),
- * headings in radians. The simulator Pinpoint starts at the real field start pose; on a
- * physical robot replace the starting pose with your hardcoded start Pose, e.g.
- *   follower.setStartingPose(new Pose(-63.4, 9.8, Math.toRadians(0)));
+ * Coordinates use the Pedro Pathing field frame (see pedropathing.com/docs/pathing/reference/coordinates):
+ * origin at the bottom-left corner, field spans 0..141.5 in on both axes, +x right, +y up,
+ * heading in radians CCW from +x (0 deg = +x, 90 deg = +y). The simulator Pinpoint starts at
+ * the real field start pose in this frame; on a physical robot replace the starting pose
+ * with your hardcoded start Pose, e.g.
+ *   follower.setStartingPose(new Pose(7.3, 80.6, Math.toRadians(0)));
  */
 @Autonomous(name = "ByteKnights Auto (Red)", group = "Competition", preselectTeleOp = "ByteKnightsTeleOp")
 public class ByteKnightsAuto extends LinearOpMode {
@@ -713,6 +718,8 @@ public class ByteKnightsAuto extends LinearOpMode {
     static final double AXIS_FWD_M = -0.04045;
     static final double CAMERA_FWD_M = 0.155;
     static final double OPEN_TAG_DY_M = 0.1026;         // opening centre farther from mid-field than tag cluster
+    // Pinpoint/Pedro coordinates: origin bottom-left, 0..141.5 in, +x right, +y up, heading CCW.
+    static final double PEDRO_CENTER_IN = 70.75;
 
     private DcMotorEx leftFront, rightFront, leftRear, rightRear;
     private DcMotorEx intake, transfer;
@@ -776,7 +783,7 @@ public class ByteKnightsAuto extends LinearOpMode {
         rightRear.setPower(br);
     }
 
-    /** Drive to a field position (inches) and heading (deg) using the Pinpoint for feedback. */
+    /** Drive to a Pedro-frame position (inches, origin bottom-left) and heading (deg) using Pinpoint. */
     private void driveTo(double targetXin, double targetYin, double targetHeadingDeg, int timeoutMs) {
         ElapsedTime timer = new ElapsedTime();
         while (opModeIsActive() && timer.milliseconds() < timeoutMs) {
@@ -811,8 +818,8 @@ public class ByteKnightsAuto extends LinearOpMode {
         sleep(80);
     }
 
-    /** Drive to a field position (inches) at a held heading with the intake running, slowly enough
-     *  that every loose element along the sweep passes through the rollers. */
+    /** Drive to a Pedro-frame position (inches, origin bottom-left) at a held heading with the intake
+     *  running, slowly enough that every loose element along the sweep passes through the rollers. */
     private void driveToIntake(double targetXin, double targetYin, double targetHeadingDeg, int timeoutMs) {
         ElapsedTime timer = new ElapsedTime();
         while (opModeIsActive() && timer.milliseconds() < timeoutMs) {
@@ -946,8 +953,8 @@ public class ByteKnightsAuto extends LinearOpMode {
             double hDeg = pinpoint.getHeading(AngleUnit.DEGREES);
             double hRad = Math.toRadians(hDeg);
             double camYaw = hRad + Math.toRadians(turretAngleDeg);
-            double pxM = pxIn * 0.0254;
-            double pyM = pyIn * 0.0254;
+            double pxM = (pxIn - PEDRO_CENTER_IN) * 0.0254;
+            double pyM = (pyIn - PEDRO_CENTER_IN) * 0.0254;
             double camX = pxM + AXIS_FWD_M * Math.cos(hRad) + CAMERA_FWD_M * Math.cos(camYaw);
             double camY = pyM + AXIS_FWD_M * Math.sin(hRad) + CAMERA_FWD_M * Math.sin(camYaw);
             double tagBear = camYaw - Math.toRadians(tx);
@@ -1059,9 +1066,10 @@ public class ByteKnightsAuto extends LinearOpMode {
         limelight.setPollRateHz(100);
         pinpoint.update();
 
-        // Pedro Pathing follower. The sim Pinpoint already reports the real field start pose;
-        // seed the follower with it so any legal Red start works. On a real robot, replace
-        // this with your fixed start Pose (e.g. new Pose(-63.4, 9.8, Math.toRadians(0))).
+        // Pedro Pathing follower. The sim Pinpoint reports the real field start pose in the
+        // Pedro corner-origin frame (0..141.5 in); seed the follower with it so any legal Red
+        // start works. On a real robot, replace this with your fixed start Pose
+        // (e.g. new Pose(7.3, 80.6, Math.toRadians(0))).
         follower = Constants.create(hardwareMap);
         double startX = pinpoint.getPosition().getX(DistanceUnit.INCH);
         double startY = pinpoint.getPosition().getY(DistanceUnit.INCH);
@@ -1090,12 +1098,12 @@ public class ByteKnightsAuto extends LinearOpMode {
         flowerArm.setPosition(FLOWER_MID);
         sleep(120);
 
-        // 1. LEAVE the wall (all on the RED half, x < 0), swing to the audience-side RED
-        //    shooting spot (-55.0, -45.0) in, chassis facing the HIVE at 35 deg.
+        // 1. LEAVE the wall (all on the RED half, x < 70.75 in), swing to the audience-side RED
+        //    shooting spot (15.75, 25.75) in, chassis facing the HIVE at 35 deg.
         PathChain firstPath = follower.pathBuilder()
-            .addPath(new BezierCurve(new Pose(-63.4, 9.8), new Pose(-58.0, -15.0), new Pose(-51.2, -53.1)))
+            .addPath(new BezierCurve(new Pose(7.35, 80.55), new Pose(12.75, 55.75), new Pose(19.55, 17.65)))
             .setLinearHeadingInterpolation(Math.toRadians(0), Math.toRadians(44))
-            .addPath(new BezierLine(new Pose(-51.2, -53.1), new Pose(-55.0, -45.0)))
+            .addPath(new BezierLine(new Pose(19.55, 17.65), new Pose(15.75, 25.75)))
             .setLinearHeadingInterpolation(Math.toRadians(44), Math.toRadians(35))
             .build();
         followPathWait(firstPath, 8000);
@@ -1109,30 +1117,30 @@ public class ByteKnightsAuto extends LinearOpMode {
         //    intake running: face the bottom wall (-90 deg) and strafe along the row to the
         //    left wall so every ball passes the intake mouth.
         PathChain sweepPath = follower.pathBuilder()
-            .addPath(new BezierLine(new Pose(-55.0, -45.0), new Pose(-54.5, -58.0)))
+            .addPath(new BezierLine(new Pose(15.75, 25.75), new Pose(16.25, 12.75)))
             .setLinearHeadingInterpolation(Math.toRadians(35), Math.toRadians(-90))
-            .addPath(new BezierLine(new Pose(-54.5, -58.0), new Pose(-63.2, -58.0)))
+            .addPath(new BezierLine(new Pose(16.25, 12.75), new Pose(7.55, 12.75)))
             .setConstantHeadingInterpolation(Math.toRadians(-90))
             .build();
         followPathIntake(sweepPath, 9000);
 
         // 4. The tipped HIVE now raises the FAR CELL (its opening faces up + away from the
-        //    audience). Drive up the LEFT side of the field (x = -55 in, clear of the HIVE
+        //    audience). Drive up the LEFT side of the field (x ~ 23 in, clear of the HIVE
         //    frame legs) and across ABOVE the HIVE to the far-side RED shooting spot
-        //    (-40.0, +58.0) in, facing the far CELL opening at -57 deg, then launch the
+        //    (30.75, 128.75) in, facing the far CELL opening at -57 deg, then launch the
         //    garden POLLEN.
         PathChain farPath = follower.pathBuilder()
-            .addPath(new BezierCurve(new Pose(-63.2, -58.0), new Pose(-48.0, -20.0), new Pose(-48.0, 25.0), new Pose(-55.0, 58.0)))
+            .addPath(new BezierCurve(new Pose(7.55, 12.75), new Pose(22.75, 50.75), new Pose(22.75, 95.75), new Pose(15.75, 128.75)))
             .setLinearHeadingInterpolation(Math.toRadians(-90), Math.toRadians(-57))
-            .addPath(new BezierLine(new Pose(-55.0, 58.0), new Pose(-40.0, 58.0)))
+            .addPath(new BezierLine(new Pose(15.75, 128.75), new Pose(30.75, 128.75)))
             .setLinearHeadingInterpolation(Math.toRadians(-57), Math.toRadians(-57))
             .build();
         followPathWait(farPath, 10000);
         shootBalls(4, 8000);
 
-        // 5. PARK in the RED LOADING ZONE (left wall, x -61..-72 in, y 24..47 in)
+        // 5. PARK in the RED LOADING ZONE (left wall, x ~0..10 in, y ~95..118 in)
         PathChain parkPath = follower.pathBuilder()
-            .addPath(new BezierLine(new Pose(-40.0, 58.0), new Pose(-62.5, 34.0)))
+            .addPath(new BezierLine(new Pose(30.75, 128.75), new Pose(8.25, 104.75)))
             .setLinearHeadingInterpolation(Math.toRadians(-57), Math.toRadians(0))
             .build();
         followPathWait(parkPath, 7000);
@@ -1158,24 +1166,27 @@ const AUTO_BLUE_JAVA = AUTO_JAVA
   )
   .replace('BIOBUZZ RED autonomous (designed for the "Red Left wall mid" start)', 'BIOBUZZ BLUE autonomous (designed for the "Blue Right wall mid" start)')
   .replace(
-    'G402: during AUTO the red side is FIELD columns A-C (field x < 0), blue is D-F (x > 0).\n * Every waypoint and shot below stays on the RED half (field x < 0) — the robot never\n * crosses mid-field.',
-    'G402: during AUTO the blue side is FIELD columns D-F (field x > 0), red is A-C (x < 0).\n * Every waypoint and shot below stays on the BLUE half (field x > 0) — the robot never\n * crosses mid-field.'
+    'G402: during AUTO the red side is FIELD columns A-C (field x < 70.75 in), blue is D-F (x > 70.75 in).\n * Every waypoint and shot below stays on the RED half (x < 70.75 in) — the robot never\n * crosses mid-field.',
+    'G402: during AUTO the blue side is FIELD columns D-F (field x > 70.75 in), red is A-C (x < 70.75 in).\n * Every waypoint and shot below stays on the BLUE half (x > 70.75 in) — the robot never\n * crosses mid-field.'
   )
+  .replace('audience-side RED shooting spot (15.75, 25.75)', 'audience-side BLUE shooting spot (125.75, 115.75)')
+  .replace('far-side RED shooting spot (30.75, 128.75)', 'far-side BLUE shooting spot (110.75, 12.75)')
+  .replace('follower.setStartingPose(new Pose(7.3, 80.6, Math.toRadians(0)))', 'follower.setStartingPose(new Pose(134.2, 60.9, Math.toRadians(180)))')
   .replace('ByteKnights Auto (RED) initialized', 'ByteKnights Auto (BLUE) initialized')
   .replace('PARK (stays RED half)', 'PARK (stays BLUE half)')
-  .replace('PathChain firstPath = follower.pathBuilder()\n            .addPath(new BezierCurve(new Pose(-63.4, 9.8), new Pose(-58.0, -15.0), new Pose(-51.2, -53.1)))\n            .setLinearHeadingInterpolation(Math.toRadians(0), Math.toRadians(44))\n            .addPath(new BezierLine(new Pose(-51.2, -53.1), new Pose(-55.0, -45.0)))\n            .setLinearHeadingInterpolation(Math.toRadians(44), Math.toRadians(35))\n            .build();',
-    'PathChain firstPath = follower.pathBuilder()\n            .addPath(new BezierCurve(new Pose(63.4, -9.8), new Pose(58.0, 15.0), new Pose(51.2, 53.1)))\n            .setLinearHeadingInterpolation(Math.toRadians(180), Math.toRadians(224))\n            .addPath(new BezierLine(new Pose(51.2, 53.1), new Pose(55.0, 45.0)))\n            .setLinearHeadingInterpolation(Math.toRadians(224), Math.toRadians(215))\n            .build();'
+  .replace('PathChain firstPath = follower.pathBuilder()\n            .addPath(new BezierCurve(new Pose(7.35, 80.55), new Pose(12.75, 55.75), new Pose(19.55, 17.65)))\n            .setLinearHeadingInterpolation(Math.toRadians(0), Math.toRadians(44))\n            .addPath(new BezierLine(new Pose(19.55, 17.65), new Pose(15.75, 25.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(44), Math.toRadians(35))\n            .build();',
+    'PathChain firstPath = follower.pathBuilder()\n            .addPath(new BezierCurve(new Pose(134.15, 60.95), new Pose(128.75, 85.75), new Pose(121.95, 123.85)))\n            .setLinearHeadingInterpolation(Math.toRadians(180), Math.toRadians(224))\n            .addPath(new BezierLine(new Pose(121.95, 123.85), new Pose(125.75, 115.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(224), Math.toRadians(215))\n            .build();'
   )
-  .replace('PathChain sweepPath = follower.pathBuilder()\n            .addPath(new BezierLine(new Pose(-55.0, -45.0), new Pose(-54.5, -58.0)))\n            .setLinearHeadingInterpolation(Math.toRadians(35), Math.toRadians(-90))\n            .addPath(new BezierLine(new Pose(-54.5, -58.0), new Pose(-63.2, -58.0)))\n            .setConstantHeadingInterpolation(Math.toRadians(-90))\n            .build();',
-    'PathChain sweepPath = follower.pathBuilder()\n            .addPath(new BezierLine(new Pose(55.0, 45.0), new Pose(54.5, 58.0)))\n            .setLinearHeadingInterpolation(Math.toRadians(215), Math.toRadians(90))\n            .addPath(new BezierLine(new Pose(54.5, 58.0), new Pose(63.2, 58.0)))\n            .setConstantHeadingInterpolation(Math.toRadians(90))\n            .build();'
+  .replace('PathChain sweepPath = follower.pathBuilder()\n            .addPath(new BezierLine(new Pose(15.75, 25.75), new Pose(16.25, 12.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(35), Math.toRadians(-90))\n            .addPath(new BezierLine(new Pose(16.25, 12.75), new Pose(7.55, 12.75)))\n            .setConstantHeadingInterpolation(Math.toRadians(-90))\n            .build();',
+    'PathChain sweepPath = follower.pathBuilder()\n            .addPath(new BezierLine(new Pose(125.75, 115.75), new Pose(125.25, 128.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(215), Math.toRadians(90))\n            .addPath(new BezierLine(new Pose(125.25, 128.75), new Pose(133.95, 128.75)))\n            .setConstantHeadingInterpolation(Math.toRadians(90))\n            .build();'
   )
-  .replace('PathChain farPath = follower.pathBuilder()\n            .addPath(new BezierCurve(new Pose(-63.2, -58.0), new Pose(-48.0, -20.0), new Pose(-48.0, 25.0), new Pose(-55.0, 58.0)))\n            .setLinearHeadingInterpolation(Math.toRadians(-90), Math.toRadians(-57))\n            .addPath(new BezierLine(new Pose(-55.0, 58.0), new Pose(-40.0, 58.0)))\n            .setLinearHeadingInterpolation(Math.toRadians(-57), Math.toRadians(-57))\n            .build();',
-    'PathChain farPath = follower.pathBuilder()\n            .addPath(new BezierCurve(new Pose(63.2, 58.0), new Pose(48.0, 20.0), new Pose(48.0, -25.0), new Pose(55.0, -58.0)))\n            .setLinearHeadingInterpolation(Math.toRadians(90), Math.toRadians(123))\n            .addPath(new BezierLine(new Pose(55.0, -58.0), new Pose(40.0, -58.0)))\n            .setLinearHeadingInterpolation(Math.toRadians(123), Math.toRadians(123))\n            .build();'
+  .replace('PathChain farPath = follower.pathBuilder()\n            .addPath(new BezierCurve(new Pose(7.55, 12.75), new Pose(22.75, 50.75), new Pose(22.75, 95.75), new Pose(15.75, 128.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(-90), Math.toRadians(-57))\n            .addPath(new BezierLine(new Pose(15.75, 128.75), new Pose(30.75, 128.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(-57), Math.toRadians(-57))\n            .build();',
+    'PathChain farPath = follower.pathBuilder()\n            .addPath(new BezierCurve(new Pose(133.95, 128.75), new Pose(118.75, 90.75), new Pose(118.75, 45.75), new Pose(125.75, 12.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(90), Math.toRadians(123))\n            .addPath(new BezierLine(new Pose(125.75, 12.75), new Pose(110.75, 12.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(123), Math.toRadians(123))\n            .build();'
   )
-  .replace('PathChain parkPath = follower.pathBuilder()\n            .addPath(new BezierLine(new Pose(-40.0, 58.0), new Pose(-62.5, 34.0)))\n            .setLinearHeadingInterpolation(Math.toRadians(-57), Math.toRadians(0))\n            .build();',
-    'PathChain parkPath = follower.pathBuilder()\n            .addPath(new BezierLine(new Pose(40.0, -58.0), new Pose(62.5, -34.0)))\n            .setLinearHeadingInterpolation(Math.toRadians(123), Math.toRadians(180))\n            .build();'
+  .replace('PathChain parkPath = follower.pathBuilder()\n            .addPath(new BezierLine(new Pose(30.75, 128.75), new Pose(8.25, 104.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(-57), Math.toRadians(0))\n            .build();',
+    'PathChain parkPath = follower.pathBuilder()\n            .addPath(new BezierLine(new Pose(110.75, 12.75), new Pose(133.25, 36.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(123), Math.toRadians(180))\n            .build();'
   )
-  .replace('PARK in the RED LOADING ZONE (left wall, x -61..-72 in, y 24..47 in)', 'PARK in the BLUE LOADING ZONE (right wall, x 61..72 in, y -47..-24 in)')
+  .replace('PARK in the RED LOADING ZONE (left wall, x ~0..10 in, y ~95..118 in)', 'PARK in the BLUE LOADING ZONE (right wall, x ~132..141 in, y ~24..47 in)')
   .replace('RED HIVE near CELL', 'BLUE HIVE near CELL')
   .replace('the RED GARDEN', 'the BLUE GARDEN');
 

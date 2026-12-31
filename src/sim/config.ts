@@ -10,6 +10,12 @@ export const HALF_FIELD = FIELD_SIZE / 2;
 // Inner face of the perimeter wall in the official field CAD (CAD X/Z = +-1792.9 mm).
 // Robot/ball physics and legal starts use the CAD glass/tile boundary so they line up visually.
 export const FIELD_WALL_HALF = 1.7929;
+// Pedro Pathing field frame (see https://pedropathing.com/docs/pathing/reference/coordinates):
+// origin at the bottom-left corner, 0..141.5 in on both axes, +x right, +y up,
+// heading 0 deg = +x and positive CCW (90 = +y, 180 = -x, 270 = -y).
+// Internal physics stays field-centred; convert only at the Pinpoint / Pedro / ShotPredictor boundary.
+export const PEDRO_FIELD_IN = 141.5;
+export const PEDRO_HALF_IN = PEDRO_FIELD_IN / 2; // 70.75 in
 export const WALL_HEIGHT = 12 * IN; // FTC perimeter wall ~12 in
 export const TILE_SIZE = 24 * IN;
 

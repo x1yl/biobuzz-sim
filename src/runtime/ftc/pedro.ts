@@ -1,8 +1,11 @@
 // Pedro Pathing (v2 / v3-style) host library backed by the BIOBUZZ simulation.
-// Positions are field-centred inches; headings are radians (CCW, 0 = +x / audience right).
+// Pedro field frame (https://pedropathing.com/docs/pathing/reference/coordinates):
+// origin at the bottom-left corner (0, 0), field spans 0..141.5 in on both axes,
+// +x right, +y up, heading 0 rad = +x with positive CCW (90 deg = +y).
+// Internal physics uses field-centred metres; followers/Pinpoint/ShotPredictor use this frame.
 import { World } from '../../sim/world';
 import { DEG, RAD, clamp, wrapPi } from '../../sim/math';
-import { IN, hoodPosToAngle } from '../../sim/config';
+import { IN, PEDRO_HALF_IN, hoodPosToAngle } from '../../sim/config';
 import { shotChanceForLaunch } from '../../sim/plannerChance';
 import { HostInstance, javaString } from '../java/host';
 import { JavaRuntimeError } from '../java/interpreter';
@@ -308,8 +311,9 @@ export class PedroFollowerHost implements HostInstance {
   }
 
   private odomPose(): PoseD {
+    // World odometry is field-centred inches; expose the Pedro corner-origin frame.
     const o = this.world.odom;
-    return { x: o.x, y: o.y, h: o.headingDeg * DEG };
+    return { x: o.x + PEDRO_HALF_IN, y: o.y + PEDRO_HALF_IN, h: o.headingDeg * DEG };
   }
 
   private setDrive(forward: number, strafeLeft: number, turnCCW: number): void {
@@ -435,7 +439,7 @@ export class PedroFollowerHost implements HostInstance {
   setPose(pose: P3Pose): void {
     const p = poseOf(pose);
     const hDeg = p.h * RAD;
-    this.world.setPinpoint(p.x, p.y, hDeg);
+    this.world.setPinpoint(p.x - PEDRO_HALF_IN, p.y - PEDRO_HALF_IN, hDeg);
     this.world.imuDriftDeg = -(this.world.robot.heading * RAD) + hDeg;
     // keep follower's notion of current progress coherent if a path is active
     if (this.mode === 'follow' && this.queue[this.segIndex]) {
@@ -482,10 +486,10 @@ export class PedroFollowerHost implements HostInstance {
         this.setPose(args[0]);
         return undefined;
       case 'setX':
-        this.world.setPinpoint(Number(args[0]), this.world.odom.y, this.world.odom.headingDeg);
+        this.world.setPinpoint(Number(args[0]) - PEDRO_HALF_IN, this.world.odom.y, this.world.odom.headingDeg);
         return undefined;
       case 'setY':
-        this.world.setPinpoint(this.world.odom.x, Number(args[0]), this.world.odom.headingDeg);
+        this.world.setPinpoint(this.world.odom.x, Number(args[0]) - PEDRO_HALF_IN, this.world.odom.headingDeg);
         return undefined;
       case 'setHeading':
         this.world.setPinpoint(this.world.odom.x, this.world.odom.y, Number(args[0]) * RAD);
@@ -713,6 +717,7 @@ export function createPedroHosting(getWorld: () => World): PedroHosting {
           break;
         case 'ShotPredictor': {
           // ShotPredictor.chance(pxIn, pyIn, headingDeg, turretDeg, hoodPos, rpm, vxMps, vyMps, omegaDegS)
+          // pxIn/pyIn use the Pedro corner-origin field frame (0..141.5 in), matching Pinpoint.
           // Returns the estimated make probability 0..1 for the commanded shot state, using the
           // simulator's launch-scatter model and the alliance's currently raised CELL opening.
           if (name === 'chance') {
@@ -735,8 +740,8 @@ export function createPedroHosting(getWorld: () => World): PedroHosting {
             const dirX = Math.cos(heading);
             const dirY = Math.sin(heading);
             const muzzleF = t.turret.axisFwdM + t.shooter.exitRadiusM * Math.sin(hoodRad);
-            const rx = pxIn * IN;
-            const ry = pyIn * IN;
+            const rx = (pxIn - PEDRO_HALF_IN) * IN;
+            const ry = (pyIn - PEDRO_HALF_IN) * IN;
             const mx = rx + dirX * muzzleF - dirY * t.turret.axisLeftM;
             const my = ry + dirY * muzzleF + dirX * t.turret.axisLeftM;
             const mz = t.shooter.exitAxleHeightM - t.shooter.exitRadiusM * Math.cos(hoodRad);

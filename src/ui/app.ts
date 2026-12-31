@@ -7,7 +7,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { bracketMatching, indentOnInput } from '@codemirror/language';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { DriverStation, OpModeInfo, SourceFile, CompileResult } from '../runtime/ftc/runtime';
-import { Tunables, defaultTunables, cloneTunables, hoodPosToAngle, gatePosToDeg, Alliance, IN } from '../sim/config';
+import { Tunables, defaultTunables, cloneTunables, hoodPosToAngle, gatePosToDeg, Alliance, IN, PEDRO_HALF_IN } from '../sim/config';
 import { field, startsFor } from '../sim/field';
 import { formatClock, clamp } from '../sim/math';
 import { BallKind, World } from '../sim/world';
@@ -461,7 +461,7 @@ export class App {
                 <div class="readout">
                   <div class="readout-title">POSITION &amp; POSE</div>
                   <div class="kv"><span>True pose</span><b id="r-pose">—</b></div>
-                  <div class="kv"><span>Pinpoint odom</span><b id="r-odom">—</b></div>
+                  <div class="kv"><span>Pinpoint odom (Pedro)</span><b id="r-odom">—</b></div>
                   <div class="kv"><span>Heading</span><b id="r-head">—</b></div>
                   <div class="kv"><span>Velocity</span><b id="r-vel">—</b></div>
                   <div class="kv"><span>Battery</span><b id="r-batt">—</b></div>
@@ -2065,7 +2065,7 @@ public class ${cls} extends LinearOpMode {
     const t = this.tunables;
     const inch = (m: number) => (m / IN).toFixed(1);
     this.$('#r-pose').textContent = `${inch(r.x)}, ${inch(r.y)} in · ${((r.heading * 180) / Math.PI).toFixed(1)}°`;
-    this.$('#r-odom').textContent = `${w.odom.x.toFixed(1)}, ${w.odom.y.toFixed(1)} in · ${w.odom.headingDeg.toFixed(1)}°`;
+    this.$('#r-odom').textContent = `${(w.odom.x + PEDRO_HALF_IN).toFixed(1)}, ${(w.odom.y + PEDRO_HALF_IN).toFixed(1)} in · ${w.odom.headingDeg.toFixed(1)}°`;
     this.$('#r-head').textContent = `${((r.heading * 180) / Math.PI).toFixed(1)}° · ω ${((r.omega * 180) / Math.PI).toFixed(0)}°/s`;
     this.$('#r-vel').textContent = `${Math.hypot(r.vx, r.vy).toFixed(2)} m/s`;
     const batt = this.$('#r-batt');

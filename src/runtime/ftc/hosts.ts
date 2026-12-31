@@ -1,6 +1,6 @@
 // FTC SDK-style host device wrappers backed by the simulation World.
 import { World } from '../../sim/world';
-import { Tunables, IN, HALF_FIELD } from '../../sim/config';
+import { Tunables, IN, HALF_FIELD, PEDRO_HALF_IN } from '../../sim/config';
 import { DEG } from '../../sim/math';
 import { MOTOR_BY_NAME, SERVOS, MotorId, ServoId, MotorDef } from '../../sim/hardware';
 import { HostInstance, formatJava, javaString, isClassRef } from '../java/host';
@@ -846,7 +846,8 @@ export class PinpointHost implements HostInstance {
       case 'resetDeviceConfigurationForOpMode':
         return undefined;
       case 'resetPosAndIMU':
-        this.ctx.world.setPinpoint(0, 0, 0);
+        // Reset reports the Pedro corner origin (0, 0) until the robot moves.
+        this.ctx.world.setPinpoint(-PEDRO_HALF_IN, -PEDRO_HALF_IN, 0);
         this.ctx.world.imuDriftDeg = -this.ctx.world.robot.heading / DEG;
         return undefined;
       case 'rezeroIMU':
@@ -854,7 +855,7 @@ export class PinpointHost implements HostInstance {
         this.ctx.world.setPinpoint(odom.x, odom.y, 0);
         return undefined;
       case 'getPosition':
-        return new Pose2DHost(odom.x, odom.y, odom.headingDeg);
+        return new Pose2DHost(odom.x + PEDRO_HALF_IN, odom.y + PEDRO_HALF_IN, odom.headingDeg);
       case 'getHeading': {
         if (args.length > 0) {
           const unit = javaString(args[0]).toUpperCase();
@@ -874,7 +875,7 @@ export class PinpointHost implements HostInstance {
       case 'getYOffset':
         return 0;
       case 'toString':
-        return `Pinpoint(x=${odom.x.toFixed(1)}in, y=${odom.y.toFixed(1)}in, h=${odom.headingDeg.toFixed(1)}°)`;
+        return `Pinpoint(x=${(odom.x + PEDRO_HALF_IN).toFixed(1)}in, y=${(odom.y + PEDRO_HALF_IN).toFixed(1)}in, h=${odom.headingDeg.toFixed(1)}°)`;
       default:
         throw new JavaRuntimeError(`Unknown Pinpoint method '${name}'`);
     }
