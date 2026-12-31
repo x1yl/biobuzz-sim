@@ -1101,10 +1101,8 @@ public class ByteKnightsAuto extends LinearOpMode {
         // 1. LEAVE the wall (all on the RED half, x < 70.75 in), swing to the audience-side RED
         //    shooting spot (15.75, 25.75) in, chassis facing the HIVE at 35 deg.
         PathChain firstPath = follower.pathBuilder()
-            .addPath(new BezierCurve(new Pose(7.35, 80.55), new Pose(12.75, 55.75), new Pose(19.55, 17.65)))
-            .setLinearHeadingInterpolation(Math.toRadians(0), Math.toRadians(44))
-            .addPath(new BezierLine(new Pose(19.55, 17.65), new Pose(15.75, 25.75)))
-            .setLinearHeadingInterpolation(Math.toRadians(44), Math.toRadians(35))
+            .addPath(new BezierCurve(new Pose(7.35, 80.55), new Pose(12.75, 55.75), new Pose(15.75, 25.75)))
+            .setLinearHeadingInterpolation(Math.toRadians(0), Math.toRadians(35))
             .build();
         followPathWait(firstPath, 8000);
 
@@ -1174,8 +1172,8 @@ const AUTO_BLUE_JAVA = AUTO_JAVA
   .replace('follower.setStartingPose(new Pose(7.3, 80.6, Math.toRadians(0)))', 'follower.setStartingPose(new Pose(134.2, 60.9, Math.toRadians(180)))')
   .replace('ByteKnights Auto (RED) initialized', 'ByteKnights Auto (BLUE) initialized')
   .replace('PARK (stays RED half)', 'PARK (stays BLUE half)')
-  .replace('PathChain firstPath = follower.pathBuilder()\n            .addPath(new BezierCurve(new Pose(7.35, 80.55), new Pose(12.75, 55.75), new Pose(19.55, 17.65)))\n            .setLinearHeadingInterpolation(Math.toRadians(0), Math.toRadians(44))\n            .addPath(new BezierLine(new Pose(19.55, 17.65), new Pose(15.75, 25.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(44), Math.toRadians(35))\n            .build();',
-    'PathChain firstPath = follower.pathBuilder()\n            .addPath(new BezierCurve(new Pose(134.15, 60.95), new Pose(128.75, 85.75), new Pose(121.95, 123.85)))\n            .setLinearHeadingInterpolation(Math.toRadians(180), Math.toRadians(224))\n            .addPath(new BezierLine(new Pose(121.95, 123.85), new Pose(125.75, 115.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(224), Math.toRadians(215))\n            .build();'
+  .replace('PathChain firstPath = follower.pathBuilder()\n            .addPath(new BezierCurve(new Pose(7.35, 80.55), new Pose(12.75, 55.75), new Pose(15.75, 25.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(0), Math.toRadians(35))\n            .build();',
+    'PathChain firstPath = follower.pathBuilder()\n            .addPath(new BezierCurve(new Pose(134.15, 60.95), new Pose(128.75, 85.75), new Pose(125.75, 115.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(180), Math.toRadians(215))\n            .build();'
   )
   .replace('PathChain sweepPath = follower.pathBuilder()\n            .addPath(new BezierLine(new Pose(15.75, 25.75), new Pose(16.25, 12.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(35), Math.toRadians(-90))\n            .addPath(new BezierLine(new Pose(16.25, 12.75), new Pose(7.55, 12.75)))\n            .setConstantHeadingInterpolation(Math.toRadians(-90))\n            .build();',
     'PathChain sweepPath = follower.pathBuilder()\n            .addPath(new BezierLine(new Pose(125.75, 115.75), new Pose(125.25, 128.75)))\n            .setLinearHeadingInterpolation(Math.toRadians(215), Math.toRadians(90))\n            .addPath(new BezierLine(new Pose(125.25, 128.75), new Pose(133.95, 128.75)))\n            .setConstantHeadingInterpolation(Math.toRadians(90))\n            .build();'

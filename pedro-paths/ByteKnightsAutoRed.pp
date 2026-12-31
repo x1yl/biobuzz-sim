@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "timestamp": "2026-12-30T00:00:00.000Z",
+  "timestamp": "2026-12-31T05:06:13.905Z",
   "startPoint": {
     "x": 7.35,
     "y": 80.55,
@@ -20,8 +20,8 @@
       "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
-        "x": 19.55,
-        "y": 17.65
+        "x": 15.75,
+        "y": 25.75
       },
       "controlPoints": [
         {
@@ -32,45 +32,8 @@
       "heading": {
         "type": "linear",
         "reverse": false,
-        "degrees": 44,
-        "startDeg": 0,
-        "endDeg": 44,
-        "piecewiseHeading": {
-          "segments": [
-            {
-              "startProgress": 0,
-              "endProgress": 1,
-              "interpolationType": "linear",
-              "reversed": false,
-              "parameters": {
-                "startDeg": 0,
-                "endDeg": 44
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "line-red-first-02",
-      "color": "#4e79a7",
-      "name": "firstPath - align audience-side RED shooting spot",
-      "locked": false,
-      "waitBeforeMs": 0,
-      "waitAfterMs": 0,
-      "waitBeforeName": "",
-      "waitAfterName": "",
-      "kind": "atomic",
-      "endPoint": {
-        "x": 15.75,
-        "y": 25.75
-      },
-      "controlPoints": [],
-      "heading": {
-        "type": "linear",
-        "reverse": false,
         "degrees": 35,
-        "startDeg": 44,
+        "startDeg": 0,
         "endDeg": 35,
         "piecewiseHeading": {
           "segments": [
@@ -80,7 +43,7 @@
               "interpolationType": "linear",
               "reversed": false,
               "parameters": {
-                "startDeg": 44,
+                "startDeg": 0,
                 "endDeg": 35
               }
             }
@@ -286,6 +249,8 @@
     {
       "id": "biobuzz-red-hive",
       "name": "Red HIVE",
+      "color": "#dc2626",
+      "fillColor": "#ff6b6b",
       "vertices": [
         {
           "x": 46,
@@ -303,13 +268,13 @@
           "x": 46,
           "y": 91.4
         }
-      ],
-      "color": "#dc2626",
-      "fillColor": "#ff6b6b"
+      ]
     },
     {
       "id": "biobuzz-blue-hive",
       "name": "Blue HIVE",
+      "color": "#2563eb",
+      "fillColor": "#60a5fa",
       "vertices": [
         {
           "x": 96.5,
@@ -327,13 +292,13 @@
           "x": 96.5,
           "y": 50
         }
-      ],
-      "color": "#2563eb",
-      "fillColor": "#60a5fa"
+      ]
     },
     {
       "id": "biobuzz-flower-top",
       "name": "Scoring-Side FLOWER",
+      "color": "#dc2626",
+      "fillColor": "#ff6b6b",
       "vertices": [
         {
           "x": 43.4,
@@ -355,13 +320,13 @@
           "x": 43.4,
           "y": 139.4
         }
-      ],
-      "color": "#dc2626",
-      "fillColor": "#ff6b6b"
+      ]
     },
     {
       "id": "biobuzz-flower-right",
       "name": "Blue Alliance FLOWER",
+      "color": "#2563eb",
+      "fillColor": "#60a5fa",
       "vertices": [
         {
           "x": 141.5,
@@ -383,13 +348,13 @@
           "x": 141.5,
           "y": 91.4
         }
-      ],
-      "color": "#2563eb",
-      "fillColor": "#60a5fa"
+      ]
     },
     {
       "id": "biobuzz-flower-bottom",
       "name": "Audience-Side FLOWER",
+      "color": "#2563eb",
+      "fillColor": "#60a5fa",
       "vertices": [
         {
           "x": 91.15,
@@ -411,13 +376,13 @@
           "x": 91.15,
           "y": 2.1
         }
-      ],
-      "color": "#2563eb",
-      "fillColor": "#60a5fa"
+      ]
     },
     {
       "id": "biobuzz-flower-left",
       "name": "Red Alliance FLOWER",
+      "color": "#dc2626",
+      "fillColor": "#ff6b6b",
       "vertices": [
         {
           "x": 0,
@@ -439,19 +404,13 @@
           "x": 0,
           "y": 43.65
         }
-      ],
-      "color": "#dc2626",
-      "fillColor": "#ff6b6b"
+      ]
     }
   ],
   "sequence": [
     {
       "kind": "path",
       "lineId": "line-red-first-01"
-    },
-    {
-      "kind": "path",
-      "lineId": "line-red-first-02"
     },
     {
       "kind": "path",
