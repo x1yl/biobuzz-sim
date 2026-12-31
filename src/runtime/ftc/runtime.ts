@@ -112,7 +112,7 @@ export class DriverStation {
   autoLeft = 30;
   transitionLeft = 8;
   teleopLeft = 120;
-  countdownLeft = 3;
+  countdownLeft = 5;
   endedAt = 0;
   resultsReadyAt = 0;
   teleopArmed = false;
@@ -792,7 +792,8 @@ export class DriverStation {
     this.world.setPhase('countdown');
     this.pushCue('countdown', String(Math.max(0, Math.ceil(this.countdownLeft))));
     this.lastCountdownCeil = Math.ceil(this.countdownLeft);
-    this.world.addEvent('info', 'match', 'Match start — 3, 2, 1 …');
+    const cd = Math.max(0, Math.ceil(this.countdownLeft));
+    this.world.addEvent('info', 'match', cd > 0 ? `Match start — ${cd} s pre-start countdown.` : 'Match start — GO.');
     this.pushLog('Match start pressed (countdown).');
     return { ok: true };
   }

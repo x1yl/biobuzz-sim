@@ -1710,7 +1710,8 @@ public class ${cls} extends LinearOpMode {
       phaseLabel = mapping[matchState] ?? matchState;
       phaseEl.className = 'hud-phase ' + matchState;
       const secs = ds.clockSeconds() ?? 0;
-      clockText = formatClock(secs);
+      // Table 9-1: during the AUTO-to-TELEOP transition the field timer shows 0:08 down to 0:01.
+      clockText = matchState === 'transition' ? formatClock(Math.max(0, ds.transitionLeft)) : formatClock(secs);
       if (matchState === 'countdown') {
         countText = String(Math.max(1, Math.ceil(ds.countdownLeft)));
       } else if (matchState === 'auto') {

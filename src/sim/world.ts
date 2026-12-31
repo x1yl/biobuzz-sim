@@ -225,6 +225,8 @@ export class World {
   private g407Fouled = false;
   private g408Warned = false;
   private g408Repeat = false;
+  private g408ControlT = 0;
+  private g408ControlCooldown = 0;
   private g417Warned = false;
   private g417Fouled = false;
   private lastHiveHitT = -999;
@@ -356,6 +358,8 @@ export class World {
     this.g407Fouled = false;
     this.g408Warned = false;
     this.g408Repeat = false;
+    this.g408ControlT = 0;
+    this.g408ControlCooldown = 0;
     this.g417Warned = false;
     this.g417Fouled = false;
     this.lastHiveHitT = -999;
@@ -741,6 +745,7 @@ export class World {
     this.stepBalls(dt);
     this.stepCellBalls(dt);
     this.stepBallBall();
+    this.stepG408Control(dt);
 
     // carried ball bookkeeping (positions for visuals/query)
     this.updateCarriedBalls();
@@ -1896,6 +1901,52 @@ export class World {
       b.vy += frame.ez[1] * kick + frame.ex[1] * lat;
       b.vz += frame.ez[2] * kick + 0.12 + this.rng() * 0.18;
       b.trail = [];
+    }
+  }
+
+  /** G408: a robot may not CONTROL the opponent's NECTAR (push/herd it with the chassis). */
+  private stepG408Control(dt: number): void {
+    if (this.mode !== 'match') return;
+    this.g408ControlCooldown = Math.max(0, this.g408ControlCooldown - dt);
+    const r = this.robot;
+    const enemyKind: BallKind = this.alliance === 'red' ? 'nectarBlue' : 'nectarRed';
+    const cos = Math.cos(r.heading);
+    const sin = Math.sin(r.heading);
+    const speed = Math.hypot(r.vx, r.vy);
+    let controlling = false;
+    if (speed > 0.12) {
+      for (const b of this.balls) {
+        if (b.kind !== enemyKind || b.state !== 'free') continue;
+        const dx = b.x - r.x;
+        const dy = b.y - r.y;
+        const lf = dx * cos + dy * sin;
+        const ll = -dx * sin + dy * cos;
+        const front = this.t.robot.bodyFrontM + b.r + 0.02;
+        const rear = this.t.robot.bodyRearM - b.r - 0.02;
+        const hw = this.t.robot.bodyHalfWidthM + b.r + 0.02;
+        if (lf <= rear || lf >= front || Math.abs(ll) >= hw) continue;
+        const d = Math.hypot(dx, dy) || 1;
+        // Only count contact where the robot is moving into/pushing the ball (herding).
+        if ((r.vx * dx + r.vy * dy) / d > 0.1) {
+          controlling = true;
+          break;
+        }
+      }
+    }
+    if (!controlling) {
+      this.g408ControlT = 0;
+      return;
+    }
+    this.g408ControlT += dt;
+    if (this.g408ControlT < 0.5 || this.g408ControlCooldown > 0) return;
+    this.g408ControlT = 0;
+    this.g408ControlCooldown = 1.5;
+    if (!this.g408Warned) {
+      this.g408Warned = true;
+      this.addEvent('warn', 'rule', "G408 VERBAL WARNING: robot is controlling the opponent's NECTAR. Do not push or herd opponent NECTAR.");
+    } else if (!this.g408Repeat) {
+      this.g408Repeat = true;
+      this.addEvent('warn', 'rule', "G408 REPEATED control of opponent NECTAR — YELLOW CARD if STRATEGIC.");
     }
   }
 
