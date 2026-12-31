@@ -1585,7 +1585,7 @@ button {
   font-family: var(--mono);
   color: var(--amber-2);
   white-space: nowrap;
-  width: 120px;
+  width: 140px;
 }
 .guide-list {
   margin: 0;
