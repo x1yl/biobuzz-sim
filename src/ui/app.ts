@@ -17,6 +17,7 @@ import { AudioManager } from './audio';
 import { plannerShotChance } from '../sim/plannerChance';
 import { shotLogToCSV, matchLogToCSV, shotStats, shotCalibration } from '../sim/shotLog';
 import { runAllScenarios } from '../sim/scenarios';
+import { RULES_INTERPRETATIONS, RULES_NOT_SIMULATED } from '../sim/rules';
 
 const STORAGE_KEY = 'biobuzz-sim-sources-v5';
 const STORAGE_TUNING = 'biobuzz-sim-tuning-v4';
@@ -241,7 +242,7 @@ export class App {
   private lastEventsCount = 0;
   private lastEventsKey = '';
   private eventStickBottom = true;
-  private modalKind: 'results' | 'settings' | 'controls' | 'tests' | null = null;
+  private modalKind: 'results' | 'settings' | 'controls' | 'tests' | 'rules' | 'calibration' | null = null;
   private resultsShownForMatch = false;
   private rightTab: 'telemetry' | 'robot' | 'events' | 'log' = 'telemetry';
   private lastLogKey = '';
@@ -328,8 +329,9 @@ export class App {
         <div class="top-actions">
           <button id="btn-pause" class="icon-btn" title="Pause simulation">⏸</button>
           <button id="btn-controls" class="ghost-btn">Controls</button>
+          <button id="btn-rules" class="ghost-btn">Rules</button>
           <button id="btn-tests" class="ghost-btn">Tests</button>
-          <button id="btn-settings" class="ghost-btn">Tuning &amp; Failures</button>
+          <button id="btn-settings" class="ghost-btn" title="Tuning &amp; Failure Modes">Tuning</button>
           <button id="btn-audio" class="icon-btn" title="Toggle sound">🔊</button>
         </div>
       </header>
@@ -859,6 +861,7 @@ public class ${cls} extends LinearOpMode {
       this.syncViewFlags();
     });
     this.$('#btn-settings').addEventListener('click', () => this.openSettings());
+    this.$('#btn-rules').addEventListener('click', () => this.openRules());
     this.$('#btn-tests').addEventListener('click', () => this.openTests());
     this.$('#btn-controls').addEventListener('click', () => this.openControls());
     this.$('#btn-pause').addEventListener('click', () => {
@@ -1283,6 +1286,10 @@ public class ${cls} extends LinearOpMode {
         this.toast('Tuning reset to defaults');
       } else if (act === 'run-tests') {
         this.runScenarioTestsInModal();
+      } else if (act === 'open-calibration') {
+        this.openCalibration();
+      } else if (act === 'open-settings-back') {
+        this.openSettings();
       }
     });
     const onTuneEvent = (e: Event) => {
@@ -1333,7 +1340,7 @@ public class ${cls} extends LinearOpMode {
     return val.toFixed(digits) + (unit ? ' ' + unit : '');
   }
 
-  private openModal(kind: 'results' | 'settings' | 'controls' | 'tests', html: string): void {
+  private openModal(kind: 'results' | 'settings' | 'controls' | 'tests' | 'rules' | 'calibration', html: string): void {
     this.modalKind = kind;
     const root = this.$('#modal-root');
     root.innerHTML = `<div class="modal-backdrop"><div class="modal-card ${kind}"><button class="modal-close" data-close>✕</button>${html}</div></div>`;
@@ -1345,6 +1352,88 @@ public class ${cls} extends LinearOpMode {
     const root = this.$('#modal-root');
     root.classList.add('hidden');
     root.innerHTML = '';
+  }
+
+  private openCalibration(): void {
+    this.openModal(
+      'calibration',
+      `<div class="modal-title">Real-Hardware Calibration Guide</div>
+       <div class="modal-sub">The defaults are CAD/manual estimates. Calibrate in this order on the real robot, enter measured values in <b>Tuning &amp; Failures</b>, and use the Shot Log + Matches CSV to check the ballistics model. Changes apply live and persist in this browser.</div>
+       <div class="calib-grid">
+         <div class="calib-step">
+           <div class="calib-num">1</div>
+           <div><b>Servo endpoints &amp; geometry</b>
+             <p>Command turret/hood/gate/flower arm through their range and read measured servo values or physical angles. Update <code>gate.closedPos</code>, <code>gate.openPos</code>, <code>gate.stopDeg</code>, <code>gate.feedOpenThreshold</code>, <code>flowerArm.stowedPos/midPos/scoopPos</code>, <code>shooter.launchAngleMinDeg/MaxDeg</code>, <code>servos.hoodSafeMin/Max</code> and <code>turret.cmdMinDeg/cmdMaxDeg</code>. Use the box/CAD view and telemetry degrees to confirm direction and limits (−72°..+170° software inside −76°..+174° hard stops). Calibrate <code>servos.gateSlewPerS</code>, <code>hoodSlewPerS</code> and <code>flowerSlewPerS</code> from measured travel time.</p></div>
+         </div>
+         <div class="calib-step">
+           <div class="calib-num">2</div>
+           <div><b>Drive, odometry &amp; IMU</b>
+             <p>Confirm motor directions, mecanum roller orientation, wheel radius (52 mm CAD) and gearing. Set <code>pinpoint.setOffsets(139.5, 20.0, MM)</code> in code to match the real pod positions; push the robot 2 m straight and tune <code>sensors.podWheelDiameterM</code>, <code>sensors.odomNoisePerM</code> and <code>sensors.odomSlipDuringAccel</code> (plus <code>imuDriftDegPerS</code>, <code>imuNoiseDeg</code>) so Pinpoint pose matches tape measurements.</p></div>
+         </div>
+         <div class="calib-step">
+           <div class="calib-num">3</div>
+           <div><b>Limelight &amp; AprilTags</b>
+             <p>On the Limelight, choose family <code>apriltag3_36h11_classic</code>, 82.55 mm tag size and upload a BIOBUZZ <code>.fmap</code> from <code>public/fmaps/</code> (match the current HIVE state, or use the field map). Filter to your alliance’s raised CELL IDs (Red 34–37 near / 30–33 far; Blue 38–41 near / 42–45 far). Lower the arm to DRIVE and confirm telemetry shows <code>LOCK tid ... dist ...</code>; adjust <code>sensors.cameraFwdM/LeftM/HeightM/PitchDeg</code> and FOV until reported distance matches tape. Start with realistic noise/latency, then set <code>llDropoutRatePerS</code>, <code>llDropoutS</code>, <code>llMisreadRatePerS</code>, <code>llWrongCellRatePerS</code> and <code>llGlitchHoldS</code> from observed field behavior.</p></div>
+         </div>
+         <div class="calib-step">
+           <div class="calib-num">4</div>
+           <div><b>Shooter ballistics &amp; shot log</b>
+             <p>In Sandbox, load 4 pollen, fix hood/RPM and fire from several known distances (1 m, 1.5 m, 2 m, 2.5 m). Open <b>Shot Log</b>, inspect <code>distance_m, rpm, hood_deg, speed_mps, aim_error_deg, predicted_chance, outcome</code>, and export the CSV. Tune <code>shooter.grip</code> (0.6–1.0), <code>liftCoef</code>, <code>dragCd</code>, <code>compressionM</code> and the error spreads <code>eRpm/eHoodDeg/eHeadDeg/eSpdPct/eAeroPct</code> so the calibration table’s mean predicted % tracks actual % and the Brier score drops. Keep the physical scatter settings honest: the same values drive both live physics and the predicted chance.</p></div>
+         </div>
+         <div class="calib-step">
+           <div class="calib-num">5</div>
+           <div><b>Feed, sensors &amp; make-chance gate</b>
+             <p>Verify <code>intake.sensorThresholdMm</code> counts each pollen once at the real sensor height and stops at 4. Measure gate-to-launch delay and burst gap, then set <code>shooter.feedDelayS</code> and <code>feedIntervalS</code>. In TeleOp, watch telemetry <code>ShotChance</code> and <code>Feed</code>; adjust <code>SHOT_CHANCE_MIN</code> in the Java sample (default 0.70) to trade cycle time for accuracy. <code>ShotPredictor</code> is a simulator helper — port its launch-scatter estimator to the real robot with your calibrated constants.</p></div>
+         </div>
+         <div class="calib-step">
+           <div class="calib-num">6</div>
+           <div><b>Validate against matches</b>
+             <p>Run the <b>Tests</b> scenarios (built-in samples/default tuning) to verify the simulator itself. Then run a full Red and Blue AUTO and a TELEOP match: export <b>Matches CSV</b> and compare <code>auto_pts, total_pts, tips, shots, accuracy_pct, avg_predicted_pct, brier_score</code>. If you changed defaults, note them in your engineering notebook; use <b>Reset tuning defaults</b> only after exporting your calibration values.</p></div>
+         </div>
+       </div>
+       <div class="rule-foot">
+         <div class="tune-title">Quick calibration map</div>
+         <ul class="guide-list">
+           <li><b>Servos &amp; mechanisms:</b> gate, flowerArm, servos, turret, shooter.launchAngleMin/Max.</li>
+           <li><b>Drivetrain &amp; odometry:</b> robot, sensors.pod/odom/imu.</li>
+           <li><b>Vision:</b> sensors.camera*, llFov*, llLatencyS, ll*Noise*, llDropout*, llMisread*, llWrongCell*, llGlitchHoldS.</li>
+           <li><b>Shooter &amp; ballistics:</b> shooter.*, planner error fields; validate with Shot Log calibration + Brier score.</li>
+           <li><b>Rules &amp; timing:</b> game.*; see the Rules modal for TU15 interpretations and Q&amp;A checks.</li>
+         </ul>
+       </div>
+       <div class="modal-actions">
+         <button class="btn" data-modal-act="open-settings-back">Back to Tuning</button>
+         <button class="btn primary" data-close>Close</button>
+       </div>`
+    );
+  }
+
+  private openRules(): void {
+    const rows = RULES_INTERPRETATIONS.map(
+      (r) => `<tr>
+        <td><b>${esc(r.rule)}</b></td>
+        <td class="rule-ref">${esc(r.ref)}</td>
+        <td>${esc(r.implementation)}</td>
+        <td class="rule-confirm">${r.confirm ? esc(r.confirm) : '—'}</td>
+      </tr>`
+    ).join('');
+    const notSim = RULES_NOT_SIMULATED.map((s) => `<li>${esc(s)}</li>`).join('');
+    this.openModal(
+      'rules',
+      `<div class="modal-title">TU15 Rules &amp; Interpretations</div>
+       <div class="modal-sub">How the simulator reads the BIOBUZZ TU15 rules, with manual references and edge cases to confirm with the event Head Referee / official Q&A. This is a simulator aid, not an official ruling — adjust constants in <code>src/sim/world.ts</code> or Tuning if your event clarifies a call.</div>
+       <table class="rules-table">
+         <thead><tr><th>Rule / topic</th><th>Reference</th><th>Simulator implementation</th><th>Confirm with Q&amp;A</th></tr></thead>
+         <tbody>${rows}</tbody>
+       </table>
+       <div class="rule-foot">
+         <div class="tune-title">Not simulated / assumptions</div>
+         <ul class="guide-list">${notSim}</ul>
+       </div>
+       <div class="modal-actions">
+         <button class="btn primary" data-close>Close</button>
+       </div>`
+    );
   }
 
   private openTests(): void {
@@ -1472,6 +1561,7 @@ public class ${cls} extends LinearOpMode {
              ${failHtml}
            </div>
            <div class="modal-actions">
+             <button class="btn" data-modal-act="open-calibration">Calibration guide</button>
              <button class="btn" data-modal-act="tuning-reset">Reset tuning defaults</button>
              <button class="btn primary" data-close>Done</button>
            </div>
