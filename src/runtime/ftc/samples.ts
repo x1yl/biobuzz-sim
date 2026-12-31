@@ -705,6 +705,7 @@ public class ByteKnightsAuto extends LinearOpMode {
     static final double AIM_HOOD_POS = 0.05;            // 63.05 deg, low end of usable hood range
     static final double FIRE_FIRST_S = 0.34;            // gate slew ~0.12 s + feed delay 0.12 s + margin
     static final double FIRE_INTERVAL_S = 0.40;
+    static final double SHOT_CHANCE_MIN = 0.70;         // only latch the burst when predicted make chance >= this
 
     static final double LL_PITCH_DEG = 54.0; // CAD: camera pitched 54 deg up
     static final double CAMERA_HEIGHT_M = 0.280;
@@ -968,14 +969,19 @@ public class ByteKnightsAuto extends LinearOpMode {
             double hoodPos = AIM_HOOD_POS;
             hood.setPosition(hoodPos);
 
+            // Robot is held still while shooting, so velocity carry is zero here. The same
+            // ShotPredictor helper as TeleOp estimates the make chance; do not latch the burst
+            // if the shot solution is unlikely to score.
+            double shotChance = ShotPredictor.chance(pxIn, pyIn, hDeg, turretAngleDeg, hoodPos, rpmNeed, 0.0, 0.0, 0.0);
+
             double targetTps = (rpmNeed / 60.0) * TICKS_PER_REV;
             launchLeft.setVelocity(targetTps);
             launchRight.setVelocity(targetTps);
             rpmAvg = (launchLeft.getVelocity() + launchRight.getVelocity()) / 2.0 * 60.0 / TICKS_PER_REV;
 
-            // Latch the burst once aim + speed are good: brief flywheel overshoot after spin-up
-            // must not chatter the gate closed mid-magazine (which also rubs rollers).
-            if (!firing && Math.abs(rpmAvg - rpmNeed) < 100.0 && Math.abs(aimErrDeg) < 1.5) {
+            // Latch the burst once aim + speed + make chance are good: brief flywheel overshoot
+            // after spin-up must not chatter the gate closed mid-magazine (which also rubs rollers).
+            if (!firing && Math.abs(rpmAvg - rpmNeed) < 100.0 && Math.abs(aimErrDeg) < 1.5 && shotChance >= SHOT_CHANCE_MIN) {
                 firing = true;
                 fed = 0;
                 feedTimer.reset();
@@ -995,7 +1001,7 @@ public class ByteKnightsAuto extends LinearOpMode {
                 gate.setPosition(GATE_CLOSED);
                 transfer.setPower(0.0);
             }
-            telemetry.addData("shoot", String.format("left %d  rpm %.0f/%.0f  turret %.1f  hood %.2f  dist %.2f m", toShoot, rpmAvg, rpmNeed, turretAngleDeg, hoodPos, dist));
+            telemetry.addData("shoot", String.format("left %d  rpm %.0f/%.0f  turret %.1f  hood %.2f  dist %.2f m  chance %.0f%%", toShoot, rpmAvg, rpmNeed, turretAngleDeg, hoodPos, dist, shotChance * 100.0));
             telemetry.update();
             idle();
         }
