@@ -661,9 +661,10 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  *
  * 1. LEAVE: drive off the perimeter wall (+3)
  * 2. Follow the Pedro path to the audience-side RED shooting spot (15.75, 25.75) in and launch
- *    the 4 preloaded POLLEN at the RED HIVE near CELL with Limelight auto-aim. That CELL
- *    already holds 3 staged NECTAR (123.8 g), so 3 POLLEN (74.8 g) reach 198.7 g >= 187 g
- *    and tip the HIVE (+20) — the 4th pollen bounces/falls clear while the HIVE flips.
+ *    only the first 3 preloaded POLLEN at the RED HIVE near CELL with Limelight auto-aim. That
+ *    CELL already holds 3 staged NECTAR (123.8 g), so 3 POLLEN (74.8 g) reach 198.7 g >= 187 g
+ *    and tip the HIVE (+20). Stop after 3 so the tipping HIVE is not hit again while it already
+ *    holds nectar; the 4th preload stays in the magazine for the far CELL.
  * 3. Follow the intake path sweeping the 4 POLLEN in the RED GARDEN, drive around the
  *    left/back of the HIVE (all x < 70.75 in) to the far-side RED shooting spot (30.75, 128.75) in,
  *    and launch them at the fresh up (far) CELL.
@@ -1107,9 +1108,10 @@ public class ByteKnightsAuto extends LinearOpMode {
         followPathWait(firstPath, 8000);
 
         // 2. Preload POLLEN: the up CELL already holds 3 staged NECTAR (3 * 41.28 = 123.8 g).
-        //    3 POLLEN adds 74.8 g -> 198.7 g >= 187 g -> HIVE TIP (+20). The 4th preload is
-        //    launched as the HIVE begins its tip; it does not affect LEAVE/PARK/TIP scoring.
-        shootBalls(4, 6000);
+        //    3 POLLEN adds 74.8 g -> 198.7 g >= 187 g -> HIVE TIP (+20). Shoot only 3 so the
+        //    tipping HIVE is not hit again while it already holds nectar; the 4th preload stays
+        //    in the magazine for the far CELL.
+        shootBalls(3, 6000);
 
         // 3. Sweep the 4 POLLEN in the RED GARDEN (along the bottom wall, left corner) with the
         //    intake running: face the bottom wall (-90 deg) and strafe along the row to the
