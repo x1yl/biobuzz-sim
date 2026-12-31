@@ -32,7 +32,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
  *   A                 toggle magazine gate (feed)      (Space)
  *   B                 cycle flower arm: UP 80 -> DRIVE 73 -> DOWN 0 blade (F)
  *                     (turn intake ON and arm DOWN before driving into a FLOWER)
- *   X                 toggle Limelight auto-aim        (R)
+ *   X                 toggle Limelight auto-aim (starts ON) (R)
  *   Y                 toggle shooter flywheels on/off  (G)
  *   LB / RB           manual turret left / right       (Q / E)
  *   D-pad up / down   manual hood up / down            (Arrow Up / Down)
@@ -266,16 +266,22 @@ public class ByteKnightsTeleOp extends LinearOpMode {
         limelight.setPollRateHz(100);
         pinpoint.update();
 
-        // Safe starting pose
+        // Safe starting pose. TeleOp arms Limelight auto-aim by default and puts the
+        // flower arm in the DRIVE/SHOOT pose (73 deg, clears the turret camera) so the
+        // robot is already tracking as soon as TeleOp starts. X still toggles auto-aim.
+        autoAim = true;
+        armState = 1;
+        shooterOn = false;
+        gateRequested = false;
         turretAngleDeg = 0.0;
         haveLastTarget = false;
         lastTargetTid = -1.0;
         lastTargetRpm = 0.0;
-        hoodPos = 0.65;
+        hoodPos = AIM_HOOD_POS;
         turret.setPosition(angleToServo(turretAngleDeg));
         hood.setPosition(hoodPos);
         gate.setPosition(GATE_CLOSED);
-        flowerArm.setPosition(FLOWER_STOW);
+        flowerArm.setPosition(FLOWER_MID);
 
         // ---------------- INIT LOOP ----------------
         while (!isStarted() && !isStopRequested()) {
@@ -283,6 +289,7 @@ public class ByteKnightsTeleOp extends LinearOpMode {
             telemetry.addLine("ByteKnights V4 | BIOBUZZ TeleOp");
             telemetry.addData("Status", "INITIALIZED - press START");
             telemetry.addData("Held", heldBalls + " / 4");
+            telemetry.addData("Auto-aim", "ON at start - arm DRIVE clears Limelight (X toggles)");
             telemetry.addData("Preload", "4 POLLEN - press Y to spin up, A to open gate");
             telemetry.addData("Pose Pedro (in)", String.format("%.1f, %.1f, %.0f deg",
                 pinpoint.getPosition().getX(DistanceUnit.INCH),

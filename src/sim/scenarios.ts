@@ -285,8 +285,8 @@ const SCENARIOS: Scenario[] = [
         for (let i = 0; i < 12; i++) ds.fixedStep(1 / 60);
       };
       for (let i = 0; i < 12; i++) ds.fixedStep(1 / 60);
-      tap('b'); // arm to DRIVE clears camera
-      tap('x'); // auto-aim
+      // TeleOp now starts with auto-aim ON and the arm already in DRIVE/SHOOT pose.
+      const startedReady = /AUTO-AIM/.test(ds.telemetryLines().join('\n')) && /Arm: DRIVE/.test(ds.telemetryLines().join('\n'));
       tap('y'); // flywheels on
       for (let i = 0; i < 70; i++) ds.fixedStep(1 / 60);
       tap('a'); // request feed
@@ -295,10 +295,10 @@ const SCENARIOS: Scenario[] = [
       const shots = w.shotLog;
       const stats = shotStats(shots);
       const gated = shots.some((r) => r.predictedChance !== null && r.predictedChance >= 0.7);
-      const ok = !!run && !run.error && shots.length >= 1 && stats.scored >= 1 && gated;
+      const ok = !!run && !run.error && startedReady && shots.length >= 1 && stats.scored >= 1 && gated;
       return {
         pass: ok,
-        detail: `status=${run?.status ?? 'none'}${run?.error ? ' error=' + run.error : ''} shots=${stats.shots} scored=${stats.scored} gated=${gated}`,
+        detail: `status=${run?.status ?? 'none'}${run?.error ? ' error=' + run.error : ''} startedAutoAim=${startedReady} shots=${stats.shots} scored=${stats.scored} gated=${gated}`,
       };
     },
   },
@@ -367,8 +367,7 @@ const SCENARIOS: Scenario[] = [
         for (let i = 0; i < 12; i++) ds.fixedStep(1 / 60);
       };
       for (let i = 0; i < 12; i++) ds.fixedStep(1 / 60);
-      tap('b'); // arm to DRIVE (clears camera)
-      tap('x'); // auto-aim on
+      // TeleOp starts with auto-aim ON and arm DRIVE; no B/X taps needed.
       tap('y'); // shooters on
       for (let i = 0; i < 60; i++) ds.fixedStep(1 / 60);
       tap('a'); // request feed

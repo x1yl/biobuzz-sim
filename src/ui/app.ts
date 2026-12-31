@@ -518,12 +518,12 @@ export class App {
       <div id="virtual-pad">
         <div class="vp-head">
           <span class="vp-head-title">CONTROLS</span>
-          <span class="vp-head-legend">WASD drive &middot; Left/Right turn<br>Q/E turret &middot; Up/Down hood (manual only)<br>Shift intake &middot; Ctrl/X reverse &middot; Space gate<br>G flywheel &middot; F arm &middot; R aim (lower arm first)</span>
+          <span class="vp-head-legend">WASD drive &middot; Left/Right turn<br>Q/E turret &middot; Up/Down hood (manual only)<br>Shift intake &middot; Ctrl/X reverse &middot; Space gate<br>G flywheel &middot; F arm &middot; R aim (starts ON)</span>
           <button id="vp-collapse" class="collapse-btn" title="Collapse">▾</button>
         </div>
         <div class="vp-quick">
           <button id="vp-q-y" class="vp-qbtn" title="Toggle flywheel: keyboard G / gamepad Y. Feed also needs Space gate request.">G / Y &middot; FLYWHEEL</button>
-          <button id="vp-q-r" class="vp-qbtn" title="Toggle world-locked Limelight auto-aim: keyboard R / gamepad X. Lower flower arm to DRIVE first.">R / X &middot; AUTO-AIM</button>
+          <button id="vp-q-r" class="vp-qbtn" title="Toggle world-locked Limelight auto-aim: keyboard R / gamepad X. Auto-aim starts ON in TeleOp with the arm already in DRIVE.">R / X &middot; AUTO-AIM</button>
           <button id="vp-q-f" class="vp-qbtn" title="Cycle flower arm UP 80 / DRIVE 73 / DOWN 0 blade: keyboard F / gamepad B. DRIVE clears the Limelight.">F / B &middot; FLOWER ARM</button>
           <button id="vp-q-x" class="vp-qbtn" title="Hold intake + transfer in: keyboard Shift / gamepad RT; auto-stops at 4. Reverse: Ctrl/X or LT.">SHIFT / RT &middot; INTAKE</button>
         </div>
@@ -1626,9 +1626,9 @@ public class ${cls} extends LinearOpMode {
              <tr><td>Left Shift / RT</td><td>Hold to run intake R1-R3 + transfer R4-R5; stops at 4 elements. POLLEN ONLY: 76 mm opening, 92 mm NECTAR cannot enter.</td></tr>
              <tr><td>Left Ctrl or X / LT</td><td>Hold to reverse intake + transfer (rollers default BRAKE, backing the stack up / ejecting).</td></tr>
              <tr><td>Space / A</td><td>Toggle feed request. Gate opens only when flywheel is ON, near target RPM, balls are held, and feed is requested. Transfer waits ~0.14 s for the gate, then feeds one pollen at a time; stops automatically at 0. Turning flywheel OFF closes the gate and cancels feed.</td></tr>
-             <tr><td>F / B</td><td>Cycle flower arm: UP 80 &rarr; DRIVE 73 &rarr; DOWN 0 low blade. UP blocks the turret Limelight, so lower to DRIVE before auto-aim. Drive into a FLOWER with the arm DOWN and intake running; holding DOWN drops pollen onto the tile for intake to catch. Blade can stick occasionally - back off and re-approach.</td></tr>
+             <tr><td>F / B</td><td>Cycle flower arm: UP 80 &rarr; DRIVE 73 &rarr; DOWN 0 low blade. TeleOp starts in DRIVE so the turret Limelight is clear immediately (auto-aim starts ON); UP blocks the camera. Drive into a FLOWER with the arm DOWN and intake running; holding DOWN drops pollen onto the tile for intake to catch. Blade can stick occasionally - back off and re-approach.</td></tr>
              <tr><td>G / Y</td><td>Toggle shooter flywheels ON/OFF (closed-loop velocity).</td></tr>
-             <tr><td>R / X</td><td>Toggle Limelight auto-aim. Lower the arm to DRIVE first. The turret is world-locked to the HIVE while the robot turns (holds last aim if the tag drops), limited to -72..+170 deg. Auto-aim fixes hood ~63 deg and solves RPM from range; manual turret/hood inputs are ignored while ON.</td></tr>
+             <tr><td>R / X</td><td>Toggle Limelight auto-aim. It starts ON when TeleOp begins, with the flower arm already in DRIVE so the camera is clear. The turret is world-locked to the HIVE while the robot turns (holds last aim if the tag drops), limited to -72..+170 deg. Auto-aim fixes hood ~63 deg and solves RPM from range; manual turret/hood inputs are ignored while ON.</td></tr>
              <tr><td>Q/E, Z/C / LB/RB</td><td>Manual turret left / right (only when auto-aim is OFF).</td></tr>
              <tr><td>Up / Down / D-pad</td><td>Manual hood angle up / down, 62-83 deg (only when auto-aim is OFF). Manual flywheel target is 3700 rpm.</td></tr>
            </table>
