@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "timestamp": "2026-12-31T05:06:13.905Z",
+  "timestamp": "2026-12-31T05:10:44.243Z",
   "startPoint": {
     "x": 7.35,
     "y": 80.55,
@@ -127,7 +127,7 @@
     {
       "id": "line-red-far-01",
       "color": "#b07aa1",
-      "name": "farPath - up left side and across above HIVE",
+      "name": "farPath - up left side and across above HIVE to far-side RED shooting spot",
       "locked": false,
       "waitBeforeMs": 0,
       "waitAfterMs": 0,
@@ -135,7 +135,7 @@
       "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
-        "x": 15.75,
+        "x": 30.75,
         "y": 128.75
       },
       "controlPoints": [
@@ -163,43 +163,6 @@
               "reversed": false,
               "parameters": {
                 "startDeg": -90,
-                "endDeg": -57
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "line-red-far-02",
-      "color": "#b07aa1",
-      "name": "farPath - align far-side RED shooting spot",
-      "locked": false,
-      "waitBeforeMs": 0,
-      "waitAfterMs": 0,
-      "waitBeforeName": "",
-      "waitAfterName": "",
-      "kind": "atomic",
-      "endPoint": {
-        "x": 30.75,
-        "y": 128.75
-      },
-      "controlPoints": [],
-      "heading": {
-        "type": "linear",
-        "reverse": false,
-        "degrees": -57,
-        "startDeg": -57,
-        "endDeg": -57,
-        "piecewiseHeading": {
-          "segments": [
-            {
-              "startProgress": 0,
-              "endProgress": 1,
-              "interpolationType": "linear",
-              "reversed": false,
-              "parameters": {
-                "startDeg": -57,
                 "endDeg": -57
               }
             }
@@ -423,10 +386,6 @@
     {
       "kind": "path",
       "lineId": "line-red-far-01"
-    },
-    {
-      "kind": "path",
-      "lineId": "line-red-far-02"
     },
     {
       "kind": "path",
