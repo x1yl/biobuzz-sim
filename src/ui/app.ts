@@ -819,6 +819,7 @@ public class ${cls} extends LinearOpMode {
     this.$('#start-select').addEventListener('change', (e) => {
       const idx = Number((e.target as HTMLSelectElement).value);
       this.ds.startIndex = idx;
+      this.audio.stopMatchTimer();
       if (this.ds.mode === 'match') {
         this.ds.resetMatch({ alliance: this.ds.alliance, startIndex: idx });
         this.resultsShownForMatch = false;
@@ -849,18 +850,19 @@ public class ${cls} extends LinearOpMode {
       this.ds.paused = !this.ds.paused;
       this.$('#btn-pause').classList.toggle('active', this.ds.paused);
       this.$('#btn-pause').textContent = this.ds.paused ? '▶' : '⏸';
+      this.audio.setPaused(this.ds.paused);
       this.toast(this.ds.paused ? 'Simulation paused' : 'Simulation resumed');
     });
     this.$('#btn-audio').addEventListener('click', () => {
-      this.audio.enabled = !this.audio.enabled;
+      this.audio.setEnabled(!this.audio.enabled);
       this.$('#btn-audio').textContent = this.audio.enabled ? '🔊' : '🔇';
-      if (this.audio.enabled) this.audio.unlock();
     });
     this.root.addEventListener('pointerdown', () => this.audio.unlock(), { once: true });
   }
 
   private setMode(mode: 'match' | 'sandbox'): void {
     if (this.ds.mode === mode) return;
+    this.audio.stopMatchTimer();
     this.ds.mode = mode;
     this.resultsShownForMatch = false;
     this.closeModal();
@@ -875,6 +877,7 @@ public class ${cls} extends LinearOpMode {
     if (this.ds.alliance === alliance && this.ds.mode) {
       // still reset for clarity
     }
+    this.audio.stopMatchTimer();
     if (this.ds.mode === 'match') this.ds.resetMatch({ alliance, startIndex: 0 });
     else this.ds.enterSandbox({ alliance, startIndex: 0 });
     this.resultsShownForMatch = false;
@@ -962,6 +965,7 @@ public class ${cls} extends LinearOpMode {
     });
     this.$('#btn-start').addEventListener('click', () => {
       this.audio.unlock();
+      this.audio.stopMatchTimer();
       const res = this.ds.startMatch();
       this.resultsShownForMatch = false;
       if (!res.ok) this.toast(res.error ?? 'Cannot start', true);
@@ -978,6 +982,7 @@ public class ${cls} extends LinearOpMode {
       }
     });
     this.$('#btn-reset').addEventListener('click', () => {
+      this.audio.stopMatchTimer();
       this.ds.resetMatch({ alliance: this.ds.alliance, startIndex: this.ds.startIndex });
       this.resultsShownForMatch = false;
       this.closeModal();
@@ -1223,6 +1228,7 @@ public class ${cls} extends LinearOpMode {
       const act = t.closest<HTMLElement>('[data-modal-act]')?.dataset.modalAct;
       if (!act) return;
       if (act === 'results-again') {
+        this.audio.stopMatchTimer();
         this.ds.resetMatch({ alliance: this.ds.alliance, startIndex: this.ds.startIndex });
         this.resultsShownForMatch = false;
         const res = this.ds.initAuto();

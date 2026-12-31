@@ -121,6 +121,7 @@ function boot(): void {
     const elapsed = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     ds.input = input.poll();
+    audio.setPaused(ds.paused);
     if (!ds.paused) acc += elapsed;
     let steps = 0;
     while (acc >= FIXED_DT && steps < 6) {
