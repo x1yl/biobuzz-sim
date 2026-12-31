@@ -790,7 +790,7 @@ export class DriverStation {
     }
     this.matchState = 'countdown';
     this.world.setPhase('countdown');
-    this.pushCue('countdown', String(Math.max(1, Math.ceil(this.countdownLeft))));
+    this.pushCue('countdown', String(Math.max(0, Math.ceil(this.countdownLeft))));
     this.lastCountdownCeil = Math.ceil(this.countdownLeft);
     this.world.addEvent('info', 'match', 'Match start — 3, 2, 1 …');
     this.pushLog('Match start pressed (countdown).');

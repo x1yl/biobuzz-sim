@@ -199,7 +199,7 @@ export interface Tunables {
     flowerTopHeightM: number; // 21.5 in
     flowerMiddleHeightM: number; // scoring volume bottom
     nectarUnlockMinS: number; // 60 s
-    countdownS: number; // 3-2-1 before auto (for feel)
+    countdownS: number; // pre-match countdown before AUTO (5 s matches the official audio clip)
     initialPreload: number; // 4 pollen
     redUpSide: 'aud' | 'far'; // initial raised CELL on the RED HIVE (planner "CELL that's up")
     blueUpSide: 'aud' | 'far'; // initial raised CELL on the BLUE HIVE
@@ -422,7 +422,7 @@ export function defaultTunables(): Tunables {
       flowerTopHeightM: 21.5 * IN,
       flowerMiddleHeightM: 5.43 * IN, // top of the middle ring (FLOWER scoring-volume bottom)
       nectarUnlockMinS: 60,
-      countdownS: 3,
+      countdownS: 5,
       initialPreload: 4,
       redUpSide: 'aud',
       blueUpSide: 'far',

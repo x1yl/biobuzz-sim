@@ -778,6 +778,8 @@ public class ${cls} extends LinearOpMode {
         if (v !== undefined && typeof v === typeof cur) setPath(base, it.path, v);
       }
       for (const f of FAILURE_TOGGLES) if (typeof getPath(saved, f.path) === 'boolean') setPath(base, f.path, getPath(saved, f.path));
+      // Migrate the old default 3 s pre-start to 5 s so the official countdown clip fits.
+      if (saved.audioVersion !== 2 && getPath(saved, 'game.countdownS') === 3) setPath(base, 'game.countdownS', 5);
       if (saved.view) {
         base.view.cameraMode = saved.view.cameraMode ?? base.view.cameraMode;
         base.view.modelMode = saved.view.modelMode ?? base.view.modelMode;
@@ -802,6 +804,7 @@ public class ${cls} extends LinearOpMode {
       for (const g of TUNE_GROUPS) for (const it of g.items) setPath(out, it.path, getPath(this.tunables, it.path));
       for (const f of FAILURE_TOGGLES) setPath(out, f.path, getPath(this.tunables, f.path));
       out.view = { ...this.tunables.view };
+      out.audioVersion = 2;
       localStorage.setItem(STORAGE_TUNING, JSON.stringify(out));
     } catch {
       /* ignore */
@@ -982,7 +985,9 @@ public class ${cls} extends LinearOpMode {
       }
     });
     this.$('#btn-reset').addEventListener('click', () => {
+      const wasLive = this.ds.mode === 'match' && ['countdown', 'auto', 'transition', 'teleop'].includes(this.ds.matchState);
       this.audio.stopMatchTimer();
+      if (wasLive) this.audio.playCue('match-abort');
       this.ds.resetMatch({ alliance: this.ds.alliance, startIndex: this.ds.startIndex });
       this.resultsShownForMatch = false;
       this.closeModal();
