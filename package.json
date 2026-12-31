@@ -1,0 +1,27 @@
+{
+  "name": "biobuzz-sim",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Browser simulator for the FIRST Tech Challenge 2026-27 BIOBUZZ game, modeled on the ByteKnights V4 robot CAD.",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "typecheck": "tsc --noEmit",
+    "start": "node serve.mjs",
+    "tools:analyze": "python tools/analyze_step.py"
+  },
+  "dependencies": {
+    "@codemirror/lang-java": "^6.0.1",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.36.0",
+    "codemirror": "^6.0.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0"
+  }
+}

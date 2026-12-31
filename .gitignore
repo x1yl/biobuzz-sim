@@ -1,0 +1,22 @@
+# Dependencies / local build output
+node_modules/
+dist/
+.work/
+*.log
+
+# Python cache from CAD tools
+__pycache__/
+*.pyc
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Local source CAD / manual — not needed for the hosted web app.
+# The site loads the converted meshes and maps in public/.
+ByteKnights V4 2026-27/
+ByteKnights V4 2026-27.step
+ByteKnights V4 2026-27.glb
+*.step
+*.STEP
+*.pdf
