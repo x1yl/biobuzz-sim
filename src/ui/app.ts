@@ -16,6 +16,7 @@ import { InputManager, summarizeInput } from './input';
 import { AudioManager } from './audio';
 import { plannerShotChance } from '../sim/plannerChance';
 import { shotLogToCSV, matchLogToCSV, shotStats, shotCalibration } from '../sim/shotLog';
+import { runAllScenarios } from '../sim/scenarios';
 
 const STORAGE_KEY = 'biobuzz-sim-sources-v5';
 const STORAGE_TUNING = 'biobuzz-sim-tuning-v4';
@@ -240,7 +241,7 @@ export class App {
   private lastEventsCount = 0;
   private lastEventsKey = '';
   private eventStickBottom = true;
-  private modalKind: 'results' | 'settings' | 'controls' | null = null;
+  private modalKind: 'results' | 'settings' | 'controls' | 'tests' | null = null;
   private resultsShownForMatch = false;
   private rightTab: 'telemetry' | 'robot' | 'events' | 'log' = 'telemetry';
   private lastLogKey = '';
@@ -327,6 +328,7 @@ export class App {
         <div class="top-actions">
           <button id="btn-pause" class="icon-btn" title="Pause simulation">⏸</button>
           <button id="btn-controls" class="ghost-btn">Controls</button>
+          <button id="btn-tests" class="ghost-btn">Tests</button>
           <button id="btn-settings" class="ghost-btn">Tuning &amp; Failures</button>
           <button id="btn-audio" class="icon-btn" title="Toggle sound">🔊</button>
         </div>
@@ -857,6 +859,7 @@ public class ${cls} extends LinearOpMode {
       this.syncViewFlags();
     });
     this.$('#btn-settings').addEventListener('click', () => this.openSettings());
+    this.$('#btn-tests').addEventListener('click', () => this.openTests());
     this.$('#btn-controls').addEventListener('click', () => this.openControls());
     this.$('#btn-pause').addEventListener('click', () => {
       this.ds.paused = !this.ds.paused;
@@ -1278,6 +1281,8 @@ public class ${cls} extends LinearOpMode {
         this.syncViewFlags();
         this.renderModalControls();
         this.toast('Tuning reset to defaults');
+      } else if (act === 'run-tests') {
+        this.runScenarioTestsInModal();
       }
     });
     const onTuneEvent = (e: Event) => {
@@ -1328,7 +1333,7 @@ public class ${cls} extends LinearOpMode {
     return val.toFixed(digits) + (unit ? ' ' + unit : '');
   }
 
-  private openModal(kind: 'results' | 'settings' | 'controls', html: string): void {
+  private openModal(kind: 'results' | 'settings' | 'controls' | 'tests', html: string): void {
     this.modalKind = kind;
     const root = this.$('#modal-root');
     root.innerHTML = `<div class="modal-backdrop"><div class="modal-card ${kind}"><button class="modal-close" data-close>✕</button>${html}</div></div>`;
@@ -1340,6 +1345,54 @@ public class ${cls} extends LinearOpMode {
     const root = this.$('#modal-root');
     root.classList.add('hidden');
     root.innerHTML = '';
+  }
+
+  private openTests(): void {
+    this.openModal(
+      'tests',
+      `<div class="modal-title">Scenario Regression Runner</div>
+       <div class="modal-sub">Runs the built-in scripted checks on fresh simulator instances using the built-in sample OpModes and default tuning. Your current match, editor code and tuning are not changed.</div>
+       <div id="tests-output" class="tests-output"><div class="tests-empty">Press “Run all scenarios” to run the checks.</div></div>
+       <div class="modal-actions">
+         <button class="btn" data-modal-act="run-tests">▶ Run all scenarios</button>
+         <button class="btn primary" data-close>Close</button>
+       </div>`
+    );
+  }
+
+  private runScenarioTestsInModal(): void {
+    const root = this.$('#modal-root');
+    const out = root.querySelector('#tests-output') as HTMLElement | null;
+    const btn = root.querySelector<HTMLButtonElement>('[data-modal-act="run-tests"]');
+    if (!out) return;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Running…';
+    }
+    out.innerHTML = `<div class="tests-empty">Running scenarios…</div>`;
+    // yield one frame so the button/status repaint before the synchronous runner starts
+    window.setTimeout(() => {
+      if (this.modalKind !== 'tests') return;
+      const results = runAllScenarios();
+      const passed = results.filter((r) => r.pass).length;
+      const rows = results
+        .map(
+          (r) => `<div class="test-row ${r.pass ? 'pass' : 'fail'}">
+            <div class="test-head">
+              <span class="test-status">${r.pass ? 'PASS' : 'FAIL'}</span>
+              <b>${esc(r.name)}</b>
+              <span class="test-ms">${r.ms.toFixed(0)} ms</span>
+            </div>
+            <div class="test-detail">${esc(r.detail)}</div>
+          </div>`
+        )
+        .join('');
+      out.innerHTML = `<div class="tests-summary ${passed === results.length ? 'pass' : 'fail'}">${passed} / ${results.length} scenarios passed</div>${rows}`;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '▶ Run all scenarios';
+      }
+    }, 20);
   }
 
   private renderModalControls(): void {

@@ -2327,7 +2327,7 @@ export class World {
       let bestScore = -1;
       let best: LimelightReading | null = null;
       let decoy: LimelightReading | null = null;
-      let decoyScore = -1;
+      let decoyScore = -Infinity;
       const flipAngle = (color: Alliance) => (color === 'red' ? 1 : -1) * (Math.PI / 3);
       const restUp = (color: Alliance): 'near' | 'far' => (color === 'red' ? 'near' : 'far');
       for (const color of ['red', 'blue'] as Alliance[]) {
@@ -2365,22 +2365,25 @@ export class World {
           const txDeg = -bearing * RAD; // + = target to the right
           const elevDeg = Math.atan2(dz, horiz) * RAD;
           const tyDeg = elevDeg - s.cameraPitchDeg; // + = above camera axis
-          if (Math.abs(txDeg) > s.llFovHdeg / 2 || Math.abs(tyDeg) > s.llFovVdeg / 2) continue;
+          const inFov = Math.abs(txDeg) <= s.llFovHdeg / 2 && Math.abs(tyDeg) <= s.llFovVdeg / 2;
           const ta = clamp((0.25 / (range * range)) * 100 * 0.6, 0.05, 25);
           const ids = side === 'far' ? hive.def.tagUpFar : hive.def.tagUpNear;
           // report the tag closest to the centre of the 4-tag cluster
           const id = ids.reduce((bestId, cand) => (Math.abs(cand - (ids[0] + 1.5)) < Math.abs(bestId - (ids[0] + 1.5)) ? cand : bestId), ids[0]);
           const candReading: LimelightReading = { tv: 1, tx: txDeg, ty: tyDeg, ta, tid: id, dist: range, targetKind: side, hiveColor: color };
           // Simulated Limelight pipeline is tuned to our alliance's raised CELL tags only.
-          // Realistic-mode wrong-CELL detections can instead pick one of the other visible
-          // clusters (opponent CELL or our lower CELL) from the `decoy` candidates below.
+          // Realistic-mode wrong-CELL detections can instead pick another CELL cluster
+          // (opponent CELL or our lower CELL); prefer one inside the FOV, otherwise fall
+          // back to the least off-axis decoy so a wrong-CELL misdetection can still occur.
           if (!(isUp && color === this.alliance)) {
-            if (ta > decoyScore) {
-              decoyScore = ta;
+            const decScore = inFov ? 1e6 + ta : -(Math.abs(txDeg) + Math.abs(tyDeg));
+            if (decScore > decoyScore) {
+              decoyScore = decScore;
               decoy = candReading;
             }
             continue;
           }
+          if (!inFov) continue;
           const score = ta;
           if (score > bestScore) {
             bestScore = score;
