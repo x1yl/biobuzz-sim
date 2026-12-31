@@ -46,7 +46,7 @@ import {
 // coordinates (x right, y up, z toward audience) measured from field-cad-step.step.
 // Apriltag row centers on the four HIVE cells (pivot-local Three.js coords, metres),
 // measured from the CAD board rectangles + the manual's 2.75 in tag centerline offset.
-const TAG_CLUSTER_THREE: Record<Alliance, Record<'near' | 'far', [number, number, number]>> = {
+export const TAG_CLUSTER_THREE: Record<Alliance, Record<'near' | 'far', [number, number, number]>> = {
   red: { near: [0.000212, 0.148284, 0.332904], far: [0.000212, -0.21415, -0.294851] },
   blue: { near: [0.000212, -0.21415, 0.294851], far: [0.000212, 0.148284, -0.332904] },
 };

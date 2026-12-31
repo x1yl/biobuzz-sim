@@ -267,6 +267,7 @@ export interface Tunables {
     showDebug: boolean;
     showTrails: boolean;
     showTags: boolean;
+    showLimeDebug: boolean;
   };
 }
 
@@ -490,6 +491,7 @@ export function defaultTunables(): Tunables {
       showDebug: false,
       showTrails: true,
       showTags: false,
+      showLimeDebug: false,
     },
   };
 }

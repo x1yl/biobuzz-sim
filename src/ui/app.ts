@@ -799,6 +799,7 @@ public class ${cls} extends LinearOpMode {
         base.view.showDebug = !!saved.view.showDebug;
         base.view.showTrails = saved.view.showTrails !== false;
         base.view.showTags = !!saved.view.showTags;
+        base.view.showLimeDebug = !!saved.view.showLimeDebug;
       }
       this.tunables = base;
       this.ds.setTunables(base);
@@ -856,10 +857,7 @@ public class ${cls} extends LinearOpMode {
     this.$('#chk-debug').addEventListener('change', (e) => this.setViewFlag('showDebug', (e.target as HTMLInputElement).checked));
     this.$('#chk-trails').addEventListener('change', (e) => this.setViewFlag('showTrails', (e.target as HTMLInputElement).checked));
     this.$('#chk-tags').addEventListener('change', (e) => this.setViewFlag('showTags', (e.target as HTMLInputElement).checked));
-    this.$('#chk-ll').addEventListener('change', (e) => {
-      (this.tunables.view as any).showLimeDebug = (e.target as HTMLInputElement).checked;
-      this.syncViewFlags();
-    });
+    this.$('#chk-ll').addEventListener('change', (e) => this.setViewFlag('showLimeDebug', (e.target as HTMLInputElement).checked));
     this.$('#btn-settings').addEventListener('click', () => this.openSettings());
     this.$('#btn-rules').addEventListener('click', () => this.openRules());
     this.$('#btn-tests').addEventListener('click', () => this.openTests());
@@ -948,16 +946,15 @@ public class ${cls} extends LinearOpMode {
     this.$<HTMLInputElement>('#chk-debug').checked = v.showDebug;
     this.$<HTMLInputElement>('#chk-trails').checked = v.showTrails;
     this.$<HTMLInputElement>('#chk-tags').checked = v.showTags;
-    this.$<HTMLInputElement>('#chk-ll').checked = !!(v as any).showLimeDebug;
+    this.$<HTMLInputElement>('#chk-ll').checked = v.showLimeDebug;
     const flags: ViewFlags = {
       modelMode: v.modelMode,
       cameraMode: v.cameraMode,
       showDebug: v.showDebug,
       showTrails: v.showTrails,
       showTags: v.showTags,
-      showLimeDebug: !!(v as any).showLimeDebug,
+      showLimeDebug: v.showLimeDebug,
     };
-    this.view.flags = flags;
     this.view.flags = flags;
   }
 

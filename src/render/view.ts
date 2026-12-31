@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { World, Ball, HiveState } from '../sim/world';
+import { World, Ball, HiveState, TAG_CLUSTER_THREE } from '../sim/world';
 import { Tunables, IN, HALF_FIELD, FIELD_WALL_HALF, WALL_HEIGHT, TILE_SIZE, Alliance, hoodPosToAngle, gatePosToDeg } from '../sim/config';
 import { field, HiveDef, flowerStackHeights } from '../sim/field';
 import { RAD, DEG, clamp, lerp } from '../sim/math';
@@ -14,7 +14,7 @@ export interface ViewFlags {
   showDebug: boolean;
   showTrails: boolean;
   showTags: boolean;
-  showLimeDebug?: boolean;
+  showLimeDebug: boolean;
 }
 
 export interface CadAssets {
@@ -893,6 +893,7 @@ export class SimView {
     showDebug: false,
     showTrails: true,
     showTags: false,
+    showLimeDebug: false,
   };
 
   private world: World;
@@ -922,7 +923,7 @@ export class SimView {
   private debugLLLine: THREE.Line;
   private debugLLHit: THREE.Mesh;
   private debugLLFrustum: THREE.LineSegments;
-  private debugTagsGroup = new THREE.Group();
+  private debugTagGroups: THREE.Group[] = [];
   private materials = new Map<string, THREE.Material>();
   private ballGeo = new THREE.SphereGeometry(1, 14, 10);
   private cadBallGeos: Partial<Record<Ball['kind'], THREE.BufferGeometry>> = {};
@@ -1029,10 +1030,8 @@ export class SimView {
     this.debugLLHit = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffe14d, wireframe: true }));
     this.debugGroup.add(this.debugLLHit);
     this.debugGroup.add(this.debugLLFrustum = this.buildFrustum());
-    this.debugTagsGroup = this.buildTagMarkers();
-    this.debugGroup.add(this.debugTagsGroup);
+    this.buildTagMarkers();
     this.debugGroup.visible = false;
-    this.debugTagsGroup.visible = false;
 
     // orbit controls on canvas
     let dragging = false;
@@ -1661,33 +1660,30 @@ export class SimView {
     return seg;
   }
 
-  private buildTagMarkers(): THREE.Group {
-    const grp = new THREE.Group();
+  private buildTagMarkers(): void {
+    // One marker group per HIVE CELL cluster, parented to the HIVE pivot so the markers
+    // follow the rendered CELL through tip rotation, height adjustment and settle wobble.
     const mat = new THREE.MeshBasicMaterial({ color: 0xffe14d, wireframe: true });
-    const h = field.hive;
-    for (const def of field.hiveDefs) {
-      const nearIds = def.color === 'red' ? [34, 35, 36, 37] : [38, 39, 40, 41];
-      const farIds = def.color === 'red' ? [30, 31, 32, 33] : [42, 43, 44, 45];
-      const add = (ids: number[], side: 'near' | 'far', isUp: boolean) => {
+    const tagSpacingM = 0.09525; // 3.75 in between tag centres (manual Figure 9-15)
+    const tagSizeM = 0.08255; // 3.25 in AprilTag
+    for (const color of ['red', 'blue'] as Alliance[]) {
+      for (const side of ['near', 'far'] as const) {
+        const ids = color === 'red'
+          ? side === 'near' ? [34, 35, 36, 37] : [30, 31, 32, 33]
+          : side === 'near' ? [38, 39, 40, 41] : [42, 43, 44, 45];
+        const cluster = TAG_CLUSTER_THREE[color][side];
+        const grp = new THREE.Group();
         ids.forEach((id, i) => {
-          const geo = new THREE.BoxGeometry(0.085, 0.085, 0.008);
-          const mesh = new THREE.Mesh(geo, mat);
-          const face = i % 2 === 0 ? 1 : -1; // toward audience or away
-          const sideY = side === 'near' ? -h.cellOffsetY : h.cellOffsetY;
-          const simY = sideY + face * (h.cellBoxHalfY + 0.006);
-          const simX = def.x + (i < 2 ? -0.06 : 0.06);
-          const simZ = (isUp ? h.cellOpeningZ - h.cellBoxHalfZ : h.pivotHeightM - (h.cellOpeningZ - h.cellBoxHalfZ - h.pivotHeightM));
-          mesh.position.copy(V3(simX, simY, simZ));
-          mesh.rotation.y = face > 0 ? 0 : Math.PI;
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(tagSizeM, 0.006, tagSizeM), mat);
+          mesh.position.set(cluster[0] + (i - 1.5) * tagSpacingM, cluster[1], cluster[2]);
           mesh.userData.tagId = id;
           grp.add(mesh);
         });
-      };
-      add(nearIds, 'near', def.upYInitial < 0);
-      add(farIds, 'far', def.upYInitial > 0);
+        grp.visible = false;
+        this.hiveViews[color].pivot.add(grp);
+        this.debugTagGroups.push(grp);
+      }
     }
-    grp.visible = false;
-    return grp;
   }
 
   private getBallMaterial(kind: Ball['kind']): THREE.Material {
@@ -2098,14 +2094,16 @@ export class SimView {
   private updateDebug(world: World) {
     const r = world.robot;
     const t = this.tunables;
-    this.debugGroup.visible = this.flags.showDebug;
-    this.debugTagsGroup.visible = this.flags.showTags || this.flags.showDebug;
+    const showLL = !!(this.flags.showDebug || this.flags.showLimeDebug);
+    const showTags = !!(this.flags.showTags || this.flags.showDebug);
+    this.debugGroup.visible = !!(this.flags.showDebug || showTags || showLL);
+    for (const g of this.debugTagGroups) g.visible = showTags;
     this.debugFootprint.visible = this.flags.showDebug;
     this.debugVelArrow.visible = this.flags.showDebug;
     this.debugOdomMarker.visible = this.flags.showDebug;
-    this.debugLLLine.visible = !!(this.flags.showDebug || this.flags.showLimeDebug);
-    this.debugLLHit.visible = !!(this.flags.showDebug || this.flags.showLimeDebug);
-    this.debugLLFrustum.visible = !!(this.flags.showDebug || this.flags.showLimeDebug);
+    this.debugLLLine.visible = showLL;
+    this.debugLLHit.visible = showLL;
+    this.debugLLFrustum.visible = showLL;
 
     // footprint
     if (this.flags.showDebug) {
@@ -2142,22 +2140,27 @@ export class SimView {
       this.debugOdomMarker.rotation.z = -oh;
     }
 
-    // Limelight frustum and ray
+    // Limelight frustum and ray — same camera pose model as World.stepLimelight:
+    // turret-mounted camera yaws with the turret, otherwise it stays robot-fixed.
     const s = t.sensors;
-    const heading = r.heading;
-    const camLocalFwd = s.cameraFwdM;
-    const camLocalLeft = s.cameraLeftM;
-    const cx = r.x + Math.cos(heading) * camLocalFwd - Math.sin(heading) * camLocalLeft;
-    const cy = r.y + Math.sin(heading) * camLocalFwd + Math.cos(heading) * camLocalLeft;
+    const camYaw = r.heading + (s.cameraOnTurret ? r.turretAngleRad : 0);
+    let anchorX = r.x;
+    let anchorY = r.y;
+    if (s.cameraOnTurret) {
+      anchorX += Math.cos(r.heading) * t.turret.axisFwdM - Math.sin(r.heading) * t.turret.axisLeftM;
+      anchorY += Math.sin(r.heading) * t.turret.axisFwdM + Math.cos(r.heading) * t.turret.axisLeftM;
+    }
+    const cx = anchorX + Math.cos(camYaw) * s.cameraFwdM - Math.sin(camYaw) * s.cameraLeftM;
+    const cy = anchorY + Math.sin(camYaw) * s.cameraFwdM + Math.cos(camYaw) * s.cameraLeftM;
     const cz = s.cameraHeightM;
     this.debugLLFrustum.position.set(cx, cz, -cy);
-    // frustum local axes: +X forward, +Y up, +Z right; yaw by heading, then pitch up about local right (+Z)
-    const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading);
+    // frustum local axes: +X forward, +Y up, +Z right; yaw by camera heading, then pitch up about local right (+Z)
+    const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), camYaw);
     const qPitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), s.cameraPitchDeg * DEG);
     this.debugLLFrustum.quaternion.copy(qYaw.multiply(qPitch));
     const ll = world.ll;
-    if (ll.tv > 0.5 && ll.dist > 0.05) {
-      const yaw = r.heading - ll.tx * DEG; // tx positive = target to the right of camera axis
+    if (showLL && ll.tv > 0.5 && ll.dist > 0.05) {
+      const yaw = camYaw - ll.tx * DEG; // tx positive = target to the right of camera axis
       const pitch = (s.cameraPitchDeg + ll.ty) * DEG;
       const dir = new THREE.Vector3(
         Math.cos(yaw) * Math.cos(pitch),
