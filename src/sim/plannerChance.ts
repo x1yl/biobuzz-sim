@@ -28,6 +28,29 @@ export interface PlannerChanceResult {
   why: string;
 }
 
+export interface LaunchState {
+  kind: 'pollen' | 'nectar';
+  /** muzzle exit point (nominal, before launch scatter), m */
+  mx: number;
+  my: number;
+  mz: number;
+  /** nominal muzzle yaw before launch scatter, rad */
+  yaw: number;
+  /** nominal hood angle, deg */
+  hoodDeg: number;
+  /** nominal average flywheel speed, rpm */
+  rpm: number;
+  /** |left-right| / avg wheel speed, 0..1 */
+  mismatch?: number;
+  /** sign of the left-right wheel speed difference */
+  diffSign?: number;
+  /** robot velocity carried into the shot at the muzzle, m/s */
+  rvx?: number;
+  rvy?: number;
+  /** Monte-Carlo sample count (default 160) */
+  samples?: number;
+}
+
 function gaussFactory(seed: number): () => number {
   let s = (seed >>> 0) || 1;
   const rnd = () => {
@@ -143,6 +166,68 @@ function crossW(up: UpOpening, c: CrossResult): number {
 function marginAt(up: UpOpening, c: CrossResult, r: number): number {
   const sp = Math.hypot(c.vx, c.vy, c.vz) || 1;
   return openingMargin(up, c.x, c.y, c.z, c.vx / sp, c.vy / sp, c.vz / sp, r);
+}
+
+function uniformFactory(seed: number): () => number {
+  let s = (seed >>> 0) || 1;
+  return () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return ((s >>> 0) % 1000003) / 1000003;
+  };
+}
+
+/**
+ * Make-probability estimate for an actual commanded launch state (muzzle position, yaw, hood,
+ * RPM, wheel mismatch and robot velocity carry) using the SAME uniform launch-scatter model
+ * as the live physics (`world.ts` stepGateAndFeed). Deterministic for a given state.
+ * Unlike `plannerShotChance`, this does not optimise hood/RPM or assume a perfectly centred aim:
+ * a moving or mis-aimed shot gets a lower chance because its nominal trajectory misses the CELL.
+ */
+export function shotChanceForLaunch(t: Tunables, launch: LaunchState, up: UpOpening): PlannerChanceResult {
+  const sh = t.shooter;
+  const sm = shooterModel(launch.kind, t);
+  const r = sm.r;
+  const mismatch = Math.max(0, Math.min(1, launch.mismatch ?? 0));
+  const diffSign = launch.diffSign ?? 1;
+  const rvx = launch.rvx ?? 0;
+  const rvy = launch.rvy ?? 0;
+  const N = Math.max(24, Math.min(1000, Math.round(launch.samples ?? 160)));
+  const seed =
+    Math.imul(Math.round(launch.mx * 1e4), 73856093) ^
+    Math.imul(Math.round(launch.my * 1e4), 19349663) ^
+    Math.imul(Math.round(launch.mz * 1e4), 83492791) ^
+    Math.imul(Math.round(launch.yaw * 1e4), 2654435761) ^
+    Math.imul(Math.round(launch.hoodDeg * 100), 40503) ^
+    Math.imul(Math.round(launch.rpm), 97);
+  const rnd = uniformFactory(seed);
+  let hits = 0;
+  for (let i = 0; i < N; i++) {
+    // same uniform ±(setting/2) scatter as the live launch code
+    const hoodErr = (rnd() * 2 - 1) * sh.eHoodDeg * 0.5;
+    const yawErr = (rnd() * 2 - 1) * sh.eHeadDeg * 0.5;
+    const rpmErr = (rnd() * 2 - 1) * sh.eRpm * 0.5;
+    const spdScale = 1 + (rnd() * 2 - 1) * sh.eSpdPct * 0.005;
+    const exit = Math.max(0.3, (launch.rpm + rpmErr) * sm.vPerRpm * (1 - 0.22 * mismatch) * spdScale);
+    const elev = (launch.hoodDeg + hoodErr + mismatch * 6 * diffSign) * DEG;
+    const yaw = launch.yaw + yawErr * DEG + mismatch * 0.16 * diffSign;
+    const ca = Math.cos(elev);
+    const vx = Math.cos(yaw) * ca * exit + rvx;
+    const vy = Math.sin(yaw) * ca * exit + rvy;
+    const vz = Math.sin(elev) * exit;
+    const [wx, wy, wz] = launchSpin(sm, exit, yaw);
+    const c = flyToOpening(t, sm, 1, 1, { x: launch.mx, y: launch.my, z: launch.mz, vx, vy, vz, wx, wy, wz }, up);
+    if (c.crossed && marginAt(up, c, r) >= 0) hits++;
+  }
+  return {
+    chance: hits / N,
+    hoodDeg: launch.hoodDeg,
+    rpm: launch.rpm,
+    speed: launch.rpm * sm.vPerRpm,
+    samples: N,
+    why: '',
+  };
 }
 
 /**

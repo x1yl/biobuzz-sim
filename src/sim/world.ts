@@ -22,7 +22,7 @@ import {
 import { Robot, RobotEvent } from './robot';
 import { clamp, DEG, RAD, wrapPi, wrapDeg, gauss, mulberry32 } from './math';
 import { shotCalibration, type ShotRecord, type MatchRecord, type ShotOutcome } from './shotLog';
-import { plannerShotChance } from './plannerChance';
+import { shotChanceForLaunch } from './plannerChance';
 import {
   HiveSolids,
   CellSolid,
@@ -1351,7 +1351,23 @@ export class World {
           const departYaw = Math.atan2(b.vy, b.vx);
           let predictedChance: number | null = null;
           try {
-            const planned = plannerShotChance(this.t, r.x, r.y, ownUp, b.kind === 'pollen' ? 'pollen' : 'nectar');
+            const planned = shotChanceForLaunch(
+              this.t,
+              {
+                kind: b.kind === 'pollen' ? 'pollen' : 'nectar',
+                mx,
+                my,
+                mz,
+                yaw: muzzleYaw,
+                hoodDeg: hoodAngle,
+                rpm: avg,
+                mismatch,
+                diffSign: Math.sign(diff || 1),
+                rvx,
+                rvy,
+              },
+              ownUp
+            );
             if (planned.samples > 0) predictedChance = planned.chance;
           } catch {
             predictedChance = null;

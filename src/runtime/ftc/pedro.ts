@@ -2,6 +2,8 @@
 // Positions are field-centred inches; headings are radians (CCW, 0 = +x / audience right).
 import { World } from '../../sim/world';
 import { DEG, RAD, clamp, wrapPi } from '../../sim/math';
+import { IN, hoodPosToAngle } from '../../sim/config';
+import { shotChanceForLaunch } from '../../sim/plannerChance';
 import { HostInstance, javaString } from '../java/host';
 import { JavaRuntimeError } from '../java/interpreter';
 import { HardwareMapHost } from './hosts';
@@ -11,6 +13,8 @@ export const PEDRO_HOST_CLASSES = new Set([
   'BezierLine', 'BezierCurve', 'BezierPoint', 'PinpointLocalizer', 'MecanumDrivetrain', 'SwerveDrivetrain',
   'DrivetrainConstants', 'LocalizationConstants', 'PathConstraints', 'FollowerConstants', 'Foresight', 'Timer',
   'Vector2D', 'Point', 'Loop', 'PathBuilder', 'PathState',
+  // Simulator helper for robot-code shot gating (see README: Shot & match log / threshold gate)
+  'ShotPredictor',
 ]);
 
 interface PoseD { x: number; y: number; h: number }
@@ -707,6 +711,43 @@ export function createPedroHosting(getWorld: () => World): PedroHosting {
           break;
         case 'Math':
           break;
+        case 'ShotPredictor': {
+          // ShotPredictor.chance(pxIn, pyIn, headingDeg, turretDeg, hoodPos, rpm, vxMps, vyMps, omegaDegS)
+          // Returns the estimated make probability 0..1 for the commanded shot state, using the
+          // simulator's launch-scatter model and the alliance's currently raised CELL opening.
+          if (name === 'chance') {
+            const a = args.map((v) => Number(v) || 0);
+            const pxIn = a[0] ?? 0;
+            const pyIn = a[1] ?? 0;
+            const headingDeg = a[2] ?? 0;
+            const turretDeg = a[3] ?? 0;
+            const hoodPos = a[4] ?? 0.05;
+            const rpm = a[5] ?? 3700;
+            const vx = a[6] ?? 0;
+            const vy = a[7] ?? 0;
+            const omegaDegS = a[8] ?? 0;
+            const t = world.t;
+            const up = world.hiveSolids.up[world.alliance];
+            const heading = headingDeg * DEG;
+            const yaw = heading + turretDeg * DEG;
+            const hoodDeg = hoodPosToAngle(hoodPos, t);
+            const hoodRad = hoodDeg * DEG;
+            const dirX = Math.cos(heading);
+            const dirY = Math.sin(heading);
+            const muzzleF = t.turret.axisFwdM + t.shooter.exitRadiusM * Math.sin(hoodRad);
+            const rx = pxIn * IN;
+            const ry = pyIn * IN;
+            const mx = rx + dirX * muzzleF - dirY * t.turret.axisLeftM;
+            const my = ry + dirY * muzzleF + dirX * t.turret.axisLeftM;
+            const mz = t.shooter.exitAxleHeightM - t.shooter.exitRadiusM * Math.cos(hoodRad);
+            const omega = omegaDegS * DEG;
+            const rvx = vx - omega * (my - ry);
+            const rvy = vy + omega * (mx - rx);
+            const res = shotChanceForLaunch(t, { kind: 'pollen', mx, my, mz, yaw, hoodDeg, rpm, mismatch: 0, diffSign: 1, rvx, rvy }, up);
+            return res.samples > 0 ? res.chance : 0;
+          }
+          break;
+        }
         default:
           break;
       }

@@ -85,6 +85,7 @@ public class ByteKnightsTeleOp extends LinearOpMode {
     static final double FIRE_FIRST_S = 0.34;            // gate slew ~0.12 s + feed delay 0.12 s + margin
     static final double FIRE_INTERVAL_S = 0.40;         // feed interval GUESS (launch wheel recovery)
     static final double MANUAL_RPM = 3700.0;
+    static final double SHOT_CHANCE_MIN = 0.70;         // only feed when predicted make chance >= this (0..1)
 
     // Limelight geometry (turret-mounted 155 mm ahead of turret centre, 280 mm high, pitched 54 up)
     static final double LL_PITCH_DEG = 54.0; // CAD: camera pitched 54 deg up
@@ -123,6 +124,12 @@ public class ByteKnightsTeleOp extends LinearOpMode {
     private double lastTargetTid = -1.0;
     private double lastTargetRpm = 0.0;
     private double lastTime = 0.0;
+    private double shotChance = 0.0;
+    private boolean haveChance = false;
+    private double prevPxM = 0.0;
+    private double prevPyM = 0.0;
+    private double prevHeadingDeg = 0.0;
+    private boolean havePrevPose = false;
     private boolean prevA = false;
     private boolean prevB = false;
     private boolean prevX = false;
@@ -130,6 +137,7 @@ public class ByteKnightsTeleOp extends LinearOpMode {
     private final ElapsedTime fireTimer = new ElapsedTime();
     private final ElapsedTime reverseTimer = new ElapsedTime();
     private final ElapsedTime gateTimer = new ElapsedTime();
+    private final ElapsedTime chanceTimer = new ElapsedTime();
 
     private double clamp(double v, double lo, double hi) {
         return Math.max(lo, Math.min(hi, v));
@@ -289,6 +297,10 @@ public class ByteKnightsTeleOp extends LinearOpMode {
         fireTimer.reset();
         reverseTimer.reset();
         gateTimer.reset();
+        chanceTimer.reset();
+        shotChance = 0.0;
+        haveChance = false;
+        havePrevPose = false;
         lastTime = getRuntime();
 
         // ---------------- MAIN TELEOP LOOP ----------------
@@ -309,6 +321,23 @@ public class ByteKnightsTeleOp extends LinearOpMode {
             double turnCCW = deadzone(-gamepad1.right_stick_x, 0.06) * 0.70;
             pinpoint.update();
             double headingDeg = pinpoint.getHeading(AngleUnit.DEGREES);
+            double pxIn = pinpoint.getPosition().getX(DistanceUnit.INCH);
+            double pyIn = pinpoint.getPosition().getY(DistanceUnit.INCH);
+            double pxM = pxIn * 0.0254;
+            double pyM = pyIn * 0.0254;
+            // Field velocity from Pinpoint pose deltas (used by the shot-chance gate).
+            double velX = 0.0;
+            double velY = 0.0;
+            double omegaDegS = 0.0;
+            if (havePrevPose && dt > 0.005) {
+                velX = (pxM - prevPxM) / dt;
+                velY = (pyM - prevPyM) / dt;
+                omegaDegS = wrapDeg(headingDeg - prevHeadingDeg) / dt;
+            }
+            prevPxM = pxM;
+            prevPyM = pyM;
+            prevHeadingDeg = headingDeg;
+            havePrevPose = true;
             double headingRad = Math.toRadians(headingDeg);
             double sinH = Math.sin(headingRad);
             double cosH = Math.cos(headingRad);
@@ -426,8 +455,6 @@ public class ByteKnightsTeleOp extends LinearOpMode {
                 // Limelight tx is + right (clockwise), and the camera is turret-mounted.
                 double hRad = Math.toRadians(headingDeg);
                 double camYaw = hRad + Math.toRadians(turretAngleDeg);
-                double pxM = pinpoint.getPosition().getX(DistanceUnit.INCH) * 0.0254;
-                double pyM = pinpoint.getPosition().getY(DistanceUnit.INCH) * 0.0254;
                 double camX = pxM + AXIS_FWD_M * Math.cos(hRad) + CAMERA_FWD_M * Math.cos(camYaw);
                 double camY = pyM + AXIS_FWD_M * Math.sin(hRad) + CAMERA_FWD_M * Math.sin(camYaw);
                 double tagBear = camYaw - Math.toRadians(tx);
@@ -514,10 +541,19 @@ public class ByteKnightsTeleOp extends LinearOpMode {
             double rpmR = launchRight.getVelocity() * 60.0 / TICKS_PER_REV;
             double rpmAvg = (rpmL + rpmR) / 2.0;
 
-            // ===== 7. GATE + FEED (interlocked on flywheel speed) =====
+            // ===== 7. GATE + FEED (interlocked on flywheel speed + predicted make chance) =====
             // Gate must be open AND transfer running to advance pollen from the ramp. Pollen
             // waits at the kicker if the launch wheel is not spinning (kicker is belted to it).
-            boolean ready = shooterOn && gateRequested && heldBalls > 0 && Math.abs(rpmAvg - targetRpm) < 60.0;
+            // ShotPredictor is a simulator helper that estimates the make probability for the
+            // commanded pose/turret/hood/RPM (same launch-scatter model as the live physics).
+            // On the real robot, port this estimate using calibrated constants/log data.
+            if (gateRequested && shooterOn && (!haveChance || chanceTimer.seconds() > 0.15)) {
+                shotChance = ShotPredictor.chance(pxIn, pyIn, headingDeg, turretAngleDeg, hoodPos, targetRpm, velX, velY, omegaDegS);
+                haveChance = true;
+                chanceTimer.reset();
+            }
+            boolean chanceOk = shotChance >= SHOT_CHANCE_MIN;
+            boolean ready = shooterOn && gateRequested && heldBalls > 0 && Math.abs(rpmAvg - targetRpm) < 60.0 && chanceOk;
             if (ready) {
                 gate.setPosition(GATE_OPEN);
                 if (!firing) {
@@ -558,7 +594,8 @@ public class ByteKnightsTeleOp extends LinearOpMode {
             telemetry.addData("Sensor", sensorColor);
             telemetry.addData("Intake", String.format("%.2f", intakeCmd));
             telemetry.addData("Flywheel", String.format("%.0f / %.0f rpm  %s", rpmAvg, targetRpm, shooterOn ? "ON" : "OFF"));
-            telemetry.addData("Feed", ready ? "FEEDING (gate open + transfer)" : (gateRequested ? "waiting (speed/balls)" : "gate closed"));
+            telemetry.addData("Feed", ready ? "FEEDING (gate open + transfer)" : (gateRequested ? (chanceOk ? "waiting (speed/balls)" : String.format("held: chance %.0f%% < %.0f%%", shotChance * 100.0, SHOT_CHANCE_MIN * 100.0)) : "gate closed"));
+            telemetry.addData("ShotChance", String.format("%.0f%%  (min %.0f%%)", shotChance * 100.0, SHOT_CHANCE_MIN * 100.0));
             telemetry.addData("Intake/Transfer", String.format("I %.1f  T %.1f", intakeCmd, transferCmd));
             telemetry.addData("Turret", String.format("%.1f deg  %s  (limits -72..170)", turretAngleDeg, autoAim ? "AUTO-AIM" : "manual"));
             telemetry.addData("Hood", String.format("%.2f  (%.1f deg)", hoodPos, HOOD_LAUNCH_MIN_DEG + hoodPos * (HOOD_LAUNCH_MAX_DEG - HOOD_LAUNCH_MIN_DEG)));
