@@ -110,10 +110,11 @@ function runAutoScenario(alliance: 'red' | 'blue', autoClass: string): ScenarioR
   const farScored = shots.filter((r) => launchSide.get(r.id) === 'far' && r.outcome === 'SCORED').length;
   const csvOk = shots.length === 0 || shotLogToCSV(shots).startsWith('run,shot,t_s,phase,');
   const autoPts = snap?.auto.total ?? 0;
-  const ok = !!snap && shots.length >= 4 && stats.accuracyPct >= 50 && withPred === shots.length && csvOk && autoPts >= 20;
+  const g407 = w.fouls.filter((f) => f.rule === 'G407').length;
+  const ok = !!snap && shots.length >= 4 && stats.accuracyPct >= 50 && withPred === shots.length && csvOk && autoPts >= 20 && g407 === 0;
   return {
     pass: ok,
-    detail: `state=${ds.matchState} autoPts=${autoPts} shots=${stats.shots} scored=${stats.scored} accuracy=${stats.accuracyPct.toFixed(0)}% predicted=${withPred}/${shots.length} farCellScored=${farScored}`,
+    detail: `state=${ds.matchState} autoPts=${autoPts} shots=${stats.shots} scored=${stats.scored} accuracy=${stats.accuracyPct.toFixed(0)}% predicted=${withPred}/${shots.length} farCellScored=${farScored} g407=${g407}`,
   };
 }
 

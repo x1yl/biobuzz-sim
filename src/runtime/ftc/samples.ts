@@ -738,6 +738,7 @@ public class ByteKnightsAuto extends LinearOpMode {
     private GoBildaPinpointDriver pinpoint;
     private Follower follower;
     private double turretAngleDeg = 0.0;
+    private int heldBalls = 0;
     private int picked = 0;
     private boolean sensorPrev = false;
     private final ElapsedTime gateTimer = new ElapsedTime();
@@ -882,20 +883,25 @@ public class ByteKnightsAuto extends LinearOpMode {
         follower.update();
     }
 
-    /** Follow a Pedro PathChain with the intake running (garden sweep), stopping at 4 pollen. */
+    /** Follow a Pedro PathChain with the intake running (garden sweep), stopping at 4 held pollen total. */
     private void followPathIntake(PathChain chain, int timeoutMs) {
         ElapsedTime timer = new ElapsedTime();
         picked = 0;
         sensorPrev = pollenSensor.alpha() > 100;
         follower.followPath(chain, true);
-        intake.setPower(1.0);
-        transfer.setPower(1.0);
+        if (heldBalls < 4) {
+            intake.setPower(1.0);
+            transfer.setPower(1.0);
+        }
         while (opModeIsActive() && follower.isBusy() && timer.milliseconds() < timeoutMs) {
             follower.update();
             boolean sensorNow = pollenSensor.alpha() > 100;
-            if (sensorNow && !sensorPrev && picked < 4) picked = picked + 1;
+            if (sensorNow && !sensorPrev && heldBalls < 4) {
+                picked = picked + 1;
+                heldBalls = heldBalls + 1;
+            }
             sensorPrev = sensorNow;
-            if (picked >= 4) {
+            if (heldBalls >= 4) {
                 intake.setPower(0.0);
                 transfer.setPower(0.0);
             } else {
@@ -903,12 +909,12 @@ public class ByteKnightsAuto extends LinearOpMode {
                 transfer.setPower(1.0);
             }
             Pose p = follower.getPose();
-            telemetry.addData("Pedro sweep", String.format("%.1f, %.1f in  %.0f deg  held %d", p.getX(), p.getY(), Math.toDegrees(p.getHeading()), picked));
+            telemetry.addData("Pedro sweep", String.format("%.1f, %.1f in  %.0f deg  held %d / 4", p.getX(), p.getY(), Math.toDegrees(p.getHeading()), heldBalls));
             telemetry.update();
             idle();
         }
         follower.update();
-        if (picked < 4) {
+        if (heldBalls < 4) {
             intake.setPower(1.0);
             transfer.setPower(1.0);
             sleep(300);
@@ -1010,6 +1016,7 @@ public class ByteKnightsAuto extends LinearOpMode {
                 if (feedTimer.seconds() >= waitS) {
                     toShoot = toShoot - 1;
                     fed = fed + 1;
+                    if (heldBalls > 0) heldBalls = heldBalls - 1;
                     feedTimer.reset();
                 }
             } else {
@@ -1029,6 +1036,7 @@ public class ByteKnightsAuto extends LinearOpMode {
 
     @Override
     public void runOpMode() throws InterruptedException {
+        heldBalls = 4; // 4 preloaded POLLEN at match start
         leftFront = hardwareMap.get(DcMotorEx.class, "leftFront");
         rightFront = hardwareMap.get(DcMotorEx.class, "rightFront");
         leftRear = hardwareMap.get(DcMotorEx.class, "leftRear");
@@ -1120,9 +1128,10 @@ public class ByteKnightsAuto extends LinearOpMode {
         //    in the magazine for the far CELL.
         shootBalls(3, 6000);
 
-        // 3. Sweep the 4 POLLEN in the RED GARDEN (along the bottom wall, left corner) with the
-        //    intake running: face the bottom wall (-90 deg) and strafe along the row to the
-        //    left wall so every ball passes the intake mouth.
+        // 3. Sweep the RED GARDEN (along the bottom wall, left corner) with the intake running:
+        //    face the bottom wall (-90 deg) and strafe along the row to the left wall. The 4th
+        //    preload is still held, so stop as soon as the magazine reaches 4 total (pick up to
+        //    3 garden pollen) to avoid a G407 over-capacity violation.
         PathChain sweepPath = follower.pathBuilder()
             .addPath(new BezierLine(new Pose(15.75, 25.75), new Pose(16.25, 12.75)))
             .setLinearHeadingInterpolation(Math.toRadians(35), Math.toRadians(-90))
@@ -1134,8 +1143,8 @@ public class ByteKnightsAuto extends LinearOpMode {
         // 4. The tipped HIVE now raises the FAR CELL (its opening faces up + away from the
         //    audience). Drive up the LEFT side of the field (x ~ 23 in, clear of the HIVE
         //    frame legs) and across ABOVE the HIVE to the far-side RED shooting spot
-        //    (30.75, 128.75) in, facing the far CELL opening at -57 deg, then launch the
-        //    garden POLLEN.
+        //    (30.75, 128.75) in, facing the far CELL opening at -57 deg, then launch all 4
+        //    held POLLEN (the retained preload + garden pickups).
         PathChain farPath = follower.pathBuilder()
             .addPath(new BezierCurve(new Pose(7.55, 12.75), new Pose(22.75, 50.75), new Pose(22.75, 95.75), new Pose(30.75, 128.75)))
             .setLinearHeadingInterpolation(Math.toRadians(-90), Math.toRadians(-57))
