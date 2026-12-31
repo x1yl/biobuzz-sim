@@ -99,10 +99,12 @@ No match clock, no scoring pressure (fouls are still detected and logged as sand
 
 Open the **Shot Log** tab in the right panel (or use the export buttons on the results screen). The simulator records every launch from the robot during match and sandbox runs:
 
-- **Shots CSV** (`Export shots CSV` in the tab, or `Export Shots CSV` on the results screen for that run): `run, shot, t_s, phase, ball, target_hive, distance_m, rpm, hood_deg, speed_mps, aim_error_deg, yaw_scatter_deg, hood_scatter_deg, rpm_scatter, speed_scatter_pct, robot_speed_mps, outcome, landed_hive, flight_time_s`.
+- **Shots CSV** (`Export shots CSV` in the tab, or `Export Shots CSV` on the results screen for that run): `run, shot, t_s, phase, ball, target_hive, distance_m, rpm, hood_deg, speed_mps, aim_error_deg, yaw_scatter_deg, hood_scatter_deg, rpm_scatter, speed_scatter_pct, robot_speed_mps, predicted_chance, outcome, landed_hive, flight_time_s`.
   - `distance_m` is the horizontal distance from the CAD muzzle exit to the middle of your alliance's up-facing CELL opening at launch; `aim_error_deg` is the actual departure-velocity bearing minus the bearing to that opening centre (includes robot motion and launch scatter); the scatter columns are the random launch errors drawn by the physics model.
+  - `predicted_chance` (0–1) is the planner make-probability estimate (`plannerShotChance`) evaluated at the robot's launch pose with the current Tuning & Failures planner settings; empty if no ballistic solution existed.
   - `outcome` is `SCORED` (entered an upward CELL and stayed), `BOUNCED_OUT` (entered then rebounded out of the opening), `MISSED` (hit the floor/robots, was collected, or the field reset before scoring), `WRONG_CELL` (entered the opponent's CELL), or `PENDING` while the ball is still in flight.
-- **Matches CSV** (`Export matches CSV`): one row per completed match with auto/teleop/total points, LEAVE/PARK, tips, fouls, CELL/GARDEN/FLOWER scoring, shots fired/scored/accuracy, and RP flags.
+- **Calibration readout** (in the Shot Log tab): resolved shots with a prediction are compared as mean predicted chance vs actual make rate, overall and bucketed by distance (`< 1.2 m`, `1.2–1.8 m`, `≥ 1.8 m`) and RPM (`< 3000`, `3000–4000`, `≥ 4000`), plus the Brier score `mean((predicted − scored)²)` where lower is better.
+- **Matches CSV** (`Export matches CSV`): one row per completed match with auto/teleop/total points, LEAVE/PARK, tips, fouls, CELL/GARDEN/FLOWER scoring, shots fired/scored/accuracy, mean predicted chance, Brier score, and RP flags.
 - Logs are kept in memory for the browser session across resets (each reset starts a new `run`), capped at 2000 shots / 200 matches, and cleared by **Clear log** or a page reload.
 
 ### FLOWER pickup & loose-ball interactions

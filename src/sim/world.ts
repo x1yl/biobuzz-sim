@@ -21,7 +21,8 @@ import {
 } from './field';
 import { Robot, RobotEvent } from './robot';
 import { clamp, DEG, RAD, wrapPi, wrapDeg, gauss, mulberry32 } from './math';
-import type { ShotRecord, MatchRecord, ShotOutcome } from './shotLog';
+import { shotCalibration, type ShotRecord, type MatchRecord, type ShotOutcome } from './shotLog';
+import { plannerShotChance } from './plannerChance';
 import {
   HiveSolids,
   CellSolid,
@@ -632,6 +633,7 @@ export class World {
     if (this.mode !== 'match') return;
     const runShots = this.shotLog.filter((x) => x.run === this.runIndex);
     const scored = runShots.filter((x) => x.outcome === 'SCORED').length;
+    const cal = shotCalibration(runShots);
     const rec: MatchRecord = {
       id: this.nextMatchId++,
       run: this.runIndex,
@@ -653,6 +655,8 @@ export class World {
       shots: runShots.length,
       scoredShots: scored,
       accuracyPct: runShots.length ? (scored / runShots.length) * 100 : 0,
+      avgPredictedPct: cal.n ? cal.predictedPct : 0,
+      brierScore: cal.n ? cal.brier : null,
       swarmRp: s.rp.swarm,
       pollinator1Rp: s.rp.pollinator1,
       pollinator2Rp: s.rp.pollinator2,
@@ -1345,6 +1349,13 @@ export class World {
           const toTargetY = aimY - my;
           const targetYaw = Math.atan2(toTargetY, toTargetX);
           const departYaw = Math.atan2(b.vy, b.vx);
+          let predictedChance: number | null = null;
+          try {
+            const planned = plannerShotChance(this.t, r.x, r.y, ownUp, b.kind === 'pollen' ? 'pollen' : 'nectar');
+            if (planned.samples > 0) predictedChance = planned.chance;
+          } catch {
+            predictedChance = null;
+          }
           const shotRec: ShotRecord = {
             id: this.nextShotId++,
             run: this.runIndex,
@@ -1364,6 +1375,7 @@ export class World {
             rpmScatter: rpmErr,
             speedScatterPct: (spdScale - 1) * 100,
             robotSpeedMps: Math.hypot(r.vx, r.vy),
+            predictedChance,
             outcome: 'PENDING',
             landedHive: null,
             flightTimeS: null,

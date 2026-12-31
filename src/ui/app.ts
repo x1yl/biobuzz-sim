@@ -15,7 +15,7 @@ import { SimView, ViewFlags } from '../render/view';
 import { InputManager, summarizeInput } from './input';
 import { AudioManager } from './audio';
 import { plannerShotChance } from '../sim/plannerChance';
-import { shotLogToCSV, matchLogToCSV, shotStats } from '../sim/shotLog';
+import { shotLogToCSV, matchLogToCSV, shotStats, shotCalibration } from '../sim/shotLog';
 
 const STORAGE_KEY = 'biobuzz-sim-sources-v5';
 const STORAGE_TUNING = 'biobuzz-sim-tuning-v4';
@@ -1519,17 +1519,18 @@ public class ${cls} extends LinearOpMode {
       `<span class="rp-result ${ok ? 'ok' : ''}">${ok ? '✓' : '○'} ${label} <i>${progress}</i>${ok ? ' +1 RP' : ''}</span>`;
     const runShots = w.shotLog.filter((x) => x.run === w.runIndex);
     const st = shotStats(runShots);
+    const cal = shotCalibration(runShots);
     const outLabel = (o: string) => o.replace('_', ' ');
     const shotRows = runShots
       .slice(-30)
       .reverse()
       .map(
-        (x) => `<tr><td>${x.id}</td><td>${x.t.toFixed(1)}s</td><td>${esc(x.kind)}</td><td>${x.distanceM.toFixed(2)}</td><td>${x.rpm.toFixed(0)}</td><td>${x.hoodDeg.toFixed(1)}°</td><td>${x.aimErrorDeg.toFixed(2)}°</td><td class="out-${x.outcome.toLowerCase()}">${esc(outLabel(x.outcome))}</td></tr>`
+        (x) => `<tr><td>${x.id}</td><td>${x.t.toFixed(1)}s</td><td>${esc(x.kind)}</td><td>${x.distanceM.toFixed(2)}</td><td>${x.rpm.toFixed(0)}</td><td>${x.hoodDeg.toFixed(1)}°</td><td>${x.aimErrorDeg.toFixed(2)}°</td><td>${x.predictedChance === null ? '—' : Math.round(x.predictedChance * 100) + '%'}</td><td class="out-${x.outcome.toLowerCase()}">${esc(outLabel(x.outcome))}</td></tr>`
       )
       .join('');
     const shotCard = `<div class="res-card wide">
-          <h4>SHOTS THIS MATCH <span>${st.shots} fired · ${st.scored} scored · ${st.accuracyPct.toFixed(0)}%</span></h4>
-          ${st.shots ? `<table class="restable comp logtable"><tr><th>Shot</th><th>Time</th><th>Ball</th><th>Dist m</th><th>RPM</th><th>Hood</th><th>Aim err</th><th>Outcome</th></tr>${shotRows}</table>${st.shots > 30 ? '<div class="muted">Showing the latest 30 shots — export the CSV for all shots.</div>' : ''}` : '<div class="muted">No shots launched in this match.</div>'}
+          <h4>SHOTS THIS MATCH <span>${st.shots} fired · ${st.scored} scored · ${st.accuracyPct.toFixed(0)}%${cal.n ? ` · pred ${cal.predictedPct.toFixed(0)}% · Brier ${cal.brier.toFixed(2)}` : ''}</span></h4>
+          ${st.shots ? `<table class="restable comp logtable"><tr><th>Shot</th><th>Time</th><th>Ball</th><th>Dist m</th><th>RPM</th><th>Hood</th><th>Aim err</th><th>Pred</th><th>Outcome</th></tr>${shotRows}</table>${st.shots > 30 ? '<div class="muted">Showing the latest 30 shots — export the CSV for all shots.</div>' : ''}` : '<div class="muted">No shots launched in this match.</div>'}
         </div>`;
     this.openModal(
       'results',
@@ -1803,11 +1804,17 @@ public class ${cls} extends LinearOpMode {
     if (key === this.lastLogKey) return;
     this.lastLogKey = key;
     const el = this.$('#log-pane');
+    const cal = shotCalibration(shots);
     const shotRows = shots
       .slice(-20)
       .reverse()
       .map(
-        (s) => `<tr><td>${s.id}</td><td>${s.t.toFixed(1)}</td><td>${s.kind === 'pollen' ? 'P' : s.kind === 'nectarRed' ? 'R-N' : 'B-N'}</td><td>${s.distanceM.toFixed(2)}</td><td>${s.rpm.toFixed(0)}</td><td>${s.hoodDeg.toFixed(0)}°</td><td>${s.aimErrorDeg.toFixed(1)}°</td><td class="out-${s.outcome.toLowerCase()}">${esc(s.outcome.replace('_', ' '))}</td></tr>`
+        (s) => `<tr><td>${s.id}</td><td>${s.t.toFixed(1)}</td><td>${s.kind === 'pollen' ? 'P' : s.kind === 'nectarRed' ? 'R-N' : 'B-N'}</td><td>${s.distanceM.toFixed(2)}</td><td>${s.rpm.toFixed(0)}</td><td>${s.hoodDeg.toFixed(0)}°</td><td>${s.aimErrorDeg.toFixed(1)}°</td><td>${s.predictedChance === null ? '—' : Math.round(s.predictedChance * 100) + '%'}</td><td class="out-${s.outcome.toLowerCase()}">${esc(s.outcome.replace('_', ' '))}</td></tr>`
+      )
+      .join('');
+    const calRows = [...cal.byDistance, ...cal.byRpm]
+      .map(
+        (b) => `<tr><td>${esc(b.label)}</td><td>${b.n}</td><td>${b.predictedPct.toFixed(0)}%</td><td>${b.actualPct.toFixed(0)}%</td></tr>`
       )
       .join('');
     const matchRows = w.matchLog
@@ -1827,6 +1834,8 @@ public class ${cls} extends LinearOpMode {
         <button class="btn small" data-log-act="export-matches">Export matches CSV</button>
         <button class="btn small" data-log-act="clear-log">Clear log</button>
       </div>
+      <div class="log-section-title">CALIBRATION · PREDICTED VS ACTUAL</div>
+      ${cal.n ? `<div class="log-sub">Predicted ${cal.predictedPct.toFixed(0)}% · Actual ${cal.actualPct.toFixed(0)}% · Brier ${cal.brier.toFixed(3)} (n=${cal.n}, lower Brier is better)</div><div class="log-table-wrap"><table class="logtable"><thead><tr><th>Bucket</th><th>n</th><th>Pred.</th><th>Actual</th></tr></thead><tbody>${calRows}</tbody></table></div>` : '<div class="muted">No resolved shots with a prediction yet.</div>'}
       <div class="log-section-title">RECENT SHOTS</div>
       ${recentShotsHtml(shotRows, st.shots)}
       <div class="log-section-title">MATCHES (${w.matchLog.length})</div>
@@ -1834,7 +1843,7 @@ public class ${cls} extends LinearOpMode {
     `;
     function recentShotsHtml(rows: string, total: number): string {
       if (!total) return '<div class="muted">No shots logged yet. Launch from the robot to record distance, RPM, hood, aim error and outcome.</div>';
-      return `<div class="log-table-wrap"><table class="logtable"><thead><tr><th>#</th><th>Time</th><th>Ball</th><th>Dist</th><th>RPM</th><th>Hood</th><th>Aim err</th><th>Outcome</th></tr></thead><tbody>${rows}</tbody></table></div>${total > 20 ? '<div class="muted">Showing the latest 20 shots — export the CSV for all shots.</div>' : ''}`;
+      return `<div class="log-table-wrap"><table class="logtable"><thead><tr><th>#</th><th>Time</th><th>Ball</th><th>Dist</th><th>RPM</th><th>Hood</th><th>Aim err</th><th>Pred</th><th>Outcome</th></tr></thead><tbody>${rows}</tbody></table></div>${total > 20 ? '<div class="muted">Showing the latest 20 shots — export the CSV for all shots.</div>' : ''}`;
     }
   }
 

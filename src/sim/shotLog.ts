@@ -34,6 +34,8 @@ export interface ShotRecord {
   /** exit-speed scale error, % */
   speedScatterPct: number;
   robotSpeedMps: number;
+  /** planner make-probability estimate at the launch pose (0..1), or null if unavailable */
+  predictedChance: number | null;
   outcome: ShotOutcome;
   landedHive: Alliance | null;
   flightTimeS: number | null;
@@ -60,6 +62,10 @@ export interface MatchRecord {
   shots: number;
   scoredShots: number;
   accuracyPct: number;
+  /** mean predicted make chance for the run, % (0 when no predicted shots) */
+  avgPredictedPct: number;
+  /** Brier score of predicted chance vs scored/not scored (lower is better), or null */
+  brierScore: number | null;
   swarmRp: boolean;
   pollinator1Rp: boolean;
   pollinator2Rp: boolean;
@@ -92,6 +98,7 @@ const SHOT_HEADER = [
   'rpm_scatter',
   'speed_scatter_pct',
   'robot_speed_mps',
+  'predicted_chance',
   'outcome',
   'landed_hive',
   'flight_time_s',
@@ -124,6 +131,7 @@ export function shotLogToCSV(records: ShotRecord[]): string {
         r(s.rpmScatter, 2),
         r(s.speedScatterPct, 3),
         r(s.robotSpeedMps, 3),
+        s.predictedChance === null ? '' : r(s.predictedChance, 4),
         s.outcome,
         s.landedHive ?? '',
         s.flightTimeS === null ? '' : r(s.flightTimeS, 3),
@@ -154,6 +162,8 @@ const MATCH_HEADER = [
   'shots',
   'shots_scored',
   'shot_accuracy_pct',
+  'avg_predicted_pct',
+  'brier_score',
   'swarm_rp',
   'pollinator1_rp',
   'pollinator2_rp',
@@ -184,6 +194,8 @@ export function matchLogToCSV(records: MatchRecord[]): string {
         m.shots,
         m.scoredShots,
         r(m.accuracyPct, 1),
+        r(m.avgPredictedPct, 1),
+        m.brierScore === null ? '' : r(m.brierScore, 4),
         m.swarmRp,
         m.pollinator1Rp,
         m.pollinator2Rp,
@@ -191,6 +203,79 @@ export function matchLogToCSV(records: MatchRecord[]): string {
     );
   }
   return lines.join('\n') + '\n';
+}
+
+export interface CalibrationBucket {
+  label: string;
+  n: number;
+  predictedPct: number;
+  actualPct: number;
+}
+
+export interface ShotCalibration {
+  /** resolved shots that have a predicted chance */
+  n: number;
+  /** mean predicted make chance, % */
+  predictedPct: number;
+  /** actual make rate (SCORED / n), % */
+  actualPct: number;
+  /** Brier score: mean((predicted - scored)^2), lower is better */
+  brier: number;
+  byDistance: CalibrationBucket[];
+  byRpm: CalibrationBucket[];
+}
+
+function bucketStats(label: string, rows: ShotRecord[]): CalibrationBucket {
+  let sumP = 0;
+  let hits = 0;
+  for (const s of rows) {
+    sumP += s.predictedChance ?? 0;
+    if (s.outcome === 'SCORED') hits++;
+  }
+  const n = rows.length;
+  return {
+    label,
+    n,
+    predictedPct: n ? (sumP / n) * 100 : 0,
+    actualPct: n ? (hits / n) * 100 : 0,
+  };
+}
+
+/**
+ * Predicted-vs-actual calibration over resolved shots that carry a prediction.
+ * Pending shots are ignored; BOUNCED_OUT / MISSED / WRONG_CELL all count as a miss.
+ */
+export function shotCalibration(records: ShotRecord[]): ShotCalibration {
+  const done = records.filter((s) => s.outcome !== 'PENDING' && s.predictedChance !== null);
+  const n = done.length;
+  let sumP = 0;
+  let hits = 0;
+  let brierSum = 0;
+  for (const s of done) {
+    const p = s.predictedChance ?? 0;
+    const y = s.outcome === 'SCORED' ? 1 : 0;
+    sumP += p;
+    hits += y;
+    brierSum += (p - y) * (p - y);
+  }
+  const distBins: Array<{ label: string; test: (s: ShotRecord) => boolean }> = [
+    { label: 'Dist < 1.2 m', test: (s) => s.distanceM < 1.2 },
+    { label: 'Dist 1.2–1.8 m', test: (s) => s.distanceM >= 1.2 && s.distanceM < 1.8 },
+    { label: 'Dist ≥ 1.8 m', test: (s) => s.distanceM >= 1.8 },
+  ];
+  const rpmBins: Array<{ label: string; test: (s: ShotRecord) => boolean }> = [
+    { label: 'RPM < 3000', test: (s) => s.rpm < 3000 },
+    { label: 'RPM 3000–4000', test: (s) => s.rpm >= 3000 && s.rpm < 4000 },
+    { label: 'RPM ≥ 4000', test: (s) => s.rpm >= 4000 },
+  ];
+  return {
+    n,
+    predictedPct: n ? (sumP / n) * 100 : 0,
+    actualPct: n ? (hits / n) * 100 : 0,
+    brier: n ? brierSum / n : 0,
+    byDistance: distBins.map((b) => bucketStats(b.label, done.filter(b.test))).filter((b) => b.n > 0),
+    byRpm: rpmBins.map((b) => bucketStats(b.label, done.filter(b.test))).filter((b) => b.n > 0),
+  };
 }
 
 export function shotStats(records: ShotRecord[]): { shots: number; scored: number; bouncedOut: number; missed: number; wrongCell: number; pending: number; accuracyPct: number } {
