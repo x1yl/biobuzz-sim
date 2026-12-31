@@ -504,14 +504,15 @@ export class App {
 
       <div id="virtual-pad">
         <div class="vp-head">
-          <span>CONTROLS · WASD drive · ←/→ turn · Shift intake · Ctrl/X reverse · Space gate · F arm · R aim · G flywheel · Q/E turret · ↑/↓ hood</span>
+          <span class="vp-head-title">CONTROLS</span>
+          <span class="vp-head-legend">WASD drive &middot; Left/Right turn<br>Q/E turret &middot; Up/Down hood (manual only)<br>Shift intake &middot; Ctrl/X reverse &middot; Space gate<br>G flywheel &middot; F arm &middot; R aim (lower arm first)</span>
           <button id="vp-collapse" class="collapse-btn" title="Collapse">▾</button>
         </div>
         <div class="vp-quick">
-          <button id="vp-q-y" class="vp-qbtn" title="Toggle flywheel spin-up (Y)">Y · FLYWHEEL</button>
-          <button id="vp-q-r" class="vp-qbtn" title="Toggle auto-aim (R)">R · AUTO-AIM</button>
-          <button id="vp-q-f" class="vp-qbtn" title="Cycle flower arm (F)">F · FLOWER ARM</button>
-          <button id="vp-q-x" class="vp-qbtn" title="Toggle intake (Shift)">⇧ · INTAKE</button>
+          <button id="vp-q-y" class="vp-qbtn" title="Toggle flywheel (Y / G); feed also needs Space gate request">Y &middot; FLYWHEEL</button>
+          <button id="vp-q-r" class="vp-qbtn" title="Toggle world-locked Limelight auto-aim (R / gamepad X). Lower flower arm to DRIVE first.">R &middot; AUTO-AIM</button>
+          <button id="vp-q-f" class="vp-qbtn" title="Cycle flower arm UP 80 / DRIVE 73 / DOWN 0 blade (F / B). DRIVE clears the Limelight.">F &middot; FLOWER ARM</button>
+          <button id="vp-q-x" class="vp-qbtn" title="Hold intake + transfer in (Shift / RT); auto-stops at 4 elements. Reverse: Ctrl/X or LT.">⇧ &middot; INTAKE</button>
         </div>
         <div class="vp-body">
           <div class="vp-cluster">
@@ -1442,16 +1443,15 @@ public class ${cls} extends LinearOpMode {
          <div>
            <h4>Driver controls (default TeleOp)</h4>
            <table class="keytable">
-             <tr><td>W A S D</td><td>Field-centric mecanum drive / strafe (W = away from audience, A/D = field left/right, regardless of robot heading)</td></tr>
-             <tr><td>← / → arrows</td><td>Rotate robot left / right</td></tr>
-             <tr><td>Left Shift</td><td>Intake R1-R3 in (stops at 4 elements). POLLEN ONLY: 76 mm opening, 92 mm NECTAR cannot enter.</td></tr>
-             <tr><td>Left Ctrl or X</td><td>Intake + transfer reverse / out (transfer R4/R5 backs the stack up; rollers hold with BRAKE)</td></tr>
-             <tr><td>Space</td><td>Toggle magazine gate (0° closed / 40° open; physical stop ~43°). Feed requires gate open AND transfer R4/R5 running; auto-feed runs transfer while firing. Stopped launch wheel leaves pollen stuck at the kicker.</td></tr>
-             <tr><td>F</td><td>Cycle flower arm: UP 80° → DRIVE 73° → DOWN 0° low blade. Drive straight in nearly full depth with intake running; holding DOWN drops pollen onto the tile between flower and robot where intake must catch it. Blade can occasionally stick — back off and re-approach.</td></tr>
-             <tr><td>R</td><td>Toggle Limelight auto-aim</td></tr>
-             <tr><td>G</td><td>Toggle shooter flywheels on/off</td></tr>
-             <tr><td>Q / E</td><td>Manual turret left / right</td></tr>
-             <tr><td>↑ / ↓ arrows</td><td>Manual hood up / down</td></tr>
+             <tr><td>W A S D <i>(left stick)</i></td><td>Field-centric mecanum drive / strafe: W = away from audience, A/D = field left/right, independent of robot heading. Left/Right arrows (right stick X) rotate the chassis.</td></tr>
+             <tr><td>Left Shift <i>(RT)</i></td><td>Hold to run intake R1-R3 + transfer R4-R5; stops at 4 elements. POLLEN ONLY: 76 mm opening, 92 mm NECTAR cannot enter.</td></tr>
+             <tr><td>Left Ctrl or X <i>(LT)</i></td><td>Hold to reverse intake + transfer (rollers default BRAKE, backing the stack up / ejecting).</td></tr>
+             <tr><td>Space <i>(A)</i></td><td>Toggle feed request. Gate opens only when flywheel is ON, near target RPM, balls are held, and feed is requested. Transfer waits ~0.14 s for the gate, then feeds one pollen at a time; stops automatically at 0. Turning flywheel OFF closes the gate and cancels feed.</td></tr>
+             <tr><td>F <i>(B)</i></td><td>Cycle flower arm: UP 80 &rarr; DRIVE 73 &rarr; DOWN 0 low blade. UP blocks the turret Limelight, so lower to DRIVE before auto-aim. Drive into a FLOWER with the arm DOWN and intake running; holding DOWN drops pollen onto the tile for intake to catch. Blade can stick occasionally - back off and re-approach.</td></tr>
+             <tr><td>G <i>(Y)</i></td><td>Toggle shooter flywheels ON/OFF (closed-loop velocity).</td></tr>
+             <tr><td>R <i>(X)</i></td><td>Toggle Limelight auto-aim. Lower the arm to DRIVE first. The turret is world-locked to the HIVE while the robot turns (holds last aim if the tag drops), limited to -72..+170 deg. Auto-aim fixes hood ~63 deg and solves RPM from range; manual turret/hood inputs are ignored while ON.</td></tr>
+             <tr><td>Q / E or Z / C <i>(LB/RB)</i></td><td>Manual turret left / right (only when auto-aim is OFF).</td></tr>
+             <tr><td>Up / Down <i>(D-pad)</i></td><td>Manual hood angle up / down, 62-83 deg (only when auto-aim is OFF). Manual flywheel target is 3700 rpm.</td></tr>
            </table>
          </div>
          <div>
