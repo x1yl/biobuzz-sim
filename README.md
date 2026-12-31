@@ -34,7 +34,7 @@ Tested in Chromium-based browsers with WebGL2 (Three.js 0.188, Vite 6, TypeScrip
 | **Failure modes** | Toggle in *Tuning & Failures*: turret hard stops & stall damage, intake jam, over-capacity/G407 (5th pollen physically loads), stuck-at-kicker when launch wheel is stopped, transfer roller rub with full stack + gate closed, gate-open/transfer-stopped squeeze, flower blade stick (back off and re-approach), shooter jam, battery brownout, collision stress, ball ricochet, realistic odometry (slip/IMU drift) and realistic Limelight (latency/noise/FOV). |
 | **Java runtime** | In-browser lexer/parser/interpreter for a practical FTC Java subset: `@TeleOp` / `@Autonomous` classes extending `LinearOpMode` (and iterative `OpMode`), `hardwareMap.get(...)`, motors (`setPower`, `setVelocity`, PIDF, encoders, directions), servos, `ColorSensor`, `Limelight3A`/`LLResult`, `GoBildaPinpointDriver`, `IMU`, `gamepad1/2`, `telemetry`, `ElapsedTime`, `sleep`, `waitForStart`, `opModeIsActive`. |
 | **Editor** | CodeMirror 6 Java editor with multiple files, live compile-as-you-type, error line jumping, add/delete OpModes, autosave in `localStorage`. The simulator recompiles your Java into OpModes each edit. |
-| **UI** | Driver Station (INIT / START / STOP / SKIP / RESET), match HUD (clock, phase, live score, RP progress), telemetry, Robot & Sensors readouts (real vs Pinpoint pose, Limelight simulated view, faults), event log, on-screen virtual controller, keyboard + physical gamepad support, official FTC BIOBUZZ field sounds (GEARS match timer) + synthesized fallback cues, results screen. |
+| **UI** | Driver Station (INIT / START / STOP / SKIP / RESET), match HUD (clock, phase, live score, RP progress), telemetry, Robot & Sensors readouts (real vs Pinpoint pose, Limelight simulated view, faults), event log, **shot & match log with CSV export**, on-screen virtual controller, keyboard + physical gamepad support, official FTC BIOBUZZ field sounds (GEARS match timer) + synthesized fallback cues, results screen. |
 
 ---
 
@@ -94,6 +94,16 @@ No match clock, no scoring pressure (fouls are still detected and logged as sand
 - **Tip RED / BLUE hive** (practice the HIVE mechanism without points).
 - **Clear faults** (jam, over-capacity, servo fault, brownout).
 - **Teleport to left FLOWER** to practice scooping; the sandbox spawn list adds two practice starts beside the HIVE facing it. You can edit `ds.world.teleportRobot(x, y, heading)` from the browser console (or use the practice starts).
+
+### Shot & match log (CSV)
+
+Open the **Shot Log** tab in the right panel (or use the export buttons on the results screen). The simulator records every launch from the robot during match and sandbox runs:
+
+- **Shots CSV** (`Export shots CSV` in the tab, or `Export Shots CSV` on the results screen for that run): `run, shot, t_s, phase, ball, target_hive, distance_m, rpm, hood_deg, speed_mps, aim_error_deg, yaw_scatter_deg, hood_scatter_deg, rpm_scatter, speed_scatter_pct, robot_speed_mps, outcome, landed_hive, flight_time_s`.
+  - `distance_m` is the horizontal distance from the CAD muzzle exit to the middle of your alliance's up-facing CELL opening at launch; `aim_error_deg` is the actual departure-velocity bearing minus the bearing to that opening centre (includes robot motion and launch scatter); the scatter columns are the random launch errors drawn by the physics model.
+  - `outcome` is `SCORED` (entered an upward CELL and stayed), `BOUNCED_OUT` (entered then rebounded out of the opening), `MISSED` (hit the floor/robots, was collected, or the field reset before scoring), `WRONG_CELL` (entered the opponent's CELL), or `PENDING` while the ball is still in flight.
+- **Matches CSV** (`Export matches CSV`): one row per completed match with auto/teleop/total points, LEAVE/PARK, tips, fouls, CELL/GARDEN/FLOWER scoring, shots fired/scored/accuracy, and RP flags.
+- Logs are kept in memory for the browser session across resets (each reset starts a new `run`), capped at 2000 shots / 200 matches, and cleared by **Clear log** or a page reload.
 
 ### FLOWER pickup & loose-ball interactions
 
@@ -353,6 +363,7 @@ public/fmaps/*.fmap             Limelight field maps: red/blue/full field, rest 
 
 ### Known limitations / notes
 
+- **Shot/match log is session-only**: records are held in memory (not `localStorage`) and are lost on page reload; export the CSVs you want to keep.
 - **Solo robot only**: the partner robot, opponent robots, and human players (other than the sandbox enter-nectar button) are not simulated. RP WIN/TIE and alliance-wide SWARM are shown for reference; a solo robot's max LEAVE+PARK is 13 points.
 - **Java subset**: not a full JVM. See the cheat sheet above; simulation is single-threaded cooperative (`sleep`, ticks, `waitForStart`). Pedro Pathing and a practical FTC Java subset are supported; Road Runner, lambdas/generics, external jars and multi-class-per-file layouts are not.
 - **CAD fidelity**: meshes are decimated for real-time web rendering. The robot is built from the full Onshape assembly export (`ByteKnights V4 2026-27.glb`, 504 MB) by `tools/convert_robot.mjs`; wheels are static (no wheel-spin animation in CAD mode) and the gate plate does not animate separately (gate is part of the turret GLB; box mode still animates it). Robot colours/materials are approximations derived from the CAD appearance colours. The master GLB (504 MB), old master STEP (703 MB) and field STEP (33.6 MB) are never loaded in the browser; all are converted offline. The field CAD uses the official model's own colours (black perimeter rails, light-gray painted frame/skins, coloured hive ribs/flowers, red/blue tape); the tile slab and hive skins are replaced procedurally as described above; decimation removes small hardware (screws, nuts, washers, pop rivets, cable ties, bearings) while keeping structural rails/hinges/pins and leaves the CAD cell openings approximate — gameplay colliders come from the manual dimensions in `src/sim/field.ts` plus the CAD-measured A-frame foot-bar/leg geometry (continuous `am-5878` sheet-metal foot bars along x = ±0.603 m, y = ±0.4946 m, and slanted legs interpolated from the foot bars toward the pivot). The procedural BIOBUZZ panel sticker and real 36h11 tag bitmaps replace the Onshape PNG blobs, which require Onshape authentication to download.

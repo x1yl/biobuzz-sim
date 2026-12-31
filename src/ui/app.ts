@@ -15,6 +15,7 @@ import { SimView, ViewFlags } from '../render/view';
 import { InputManager, summarizeInput } from './input';
 import { AudioManager } from './audio';
 import { plannerShotChance } from '../sim/plannerChance';
+import { shotLogToCSV, matchLogToCSV, shotStats } from '../sim/shotLog';
 
 const STORAGE_KEY = 'biobuzz-sim-sources-v5';
 const STORAGE_TUNING = 'biobuzz-sim-tuning-v4';
@@ -236,7 +237,8 @@ export class App {
   private eventStickBottom = true;
   private modalKind: 'results' | 'settings' | 'controls' | null = null;
   private resultsShownForMatch = false;
-  private rightTab: 'telemetry' | 'robot' | 'events' = 'telemetry';
+  private rightTab: 'telemetry' | 'robot' | 'events' | 'log' = 'telemetry';
+  private lastLogKey = '';
   private leftCollapsed = false;
   private rightCollapsed = false;
   private padCollapsed = false;
@@ -437,6 +439,7 @@ export class App {
               <button class="tab active" data-tab="telemetry">Telemetry</button>
               <button class="tab" data-tab="robot">Robot &amp; Sensors</button>
               <button class="tab" data-tab="events">Events</button>
+              <button class="tab" data-tab="log" title="Shot and match log">Shot Log</button>
             </div>
             <div class="card-head-actions">
               <button class="collapse-btn" data-collapse="right" title="Collapse panel">›</button>
@@ -497,6 +500,7 @@ export class App {
               </div>
             </div>
             <div id="tab-events" class="tab-pane"><div class="events" id="event-lines"></div></div>
+            <div id="tab-log" class="tab-pane"><div class="log-pane" id="log-pane"></div></div>
           </div>
           <button id="right-expand" class="expand-tab hidden" title="Show info panel">‹</button>
         </section>
@@ -1184,6 +1188,18 @@ public class ${cls} extends LinearOpMode {
     ev.addEventListener('scroll', () => {
       this.eventStickBottom = ev.scrollHeight - ev.scrollTop - ev.clientHeight < 24;
     }, { passive: true });
+    this.$('#tab-log').addEventListener('click', (e) => {
+      const act = (e.target as HTMLElement).closest<HTMLElement>('[data-log-act]')?.dataset.logAct;
+      if (!act) return;
+      if (act === 'export-shots') this.exportShots();
+      else if (act === 'export-matches') this.exportMatches();
+      else if (act === 'clear-log') {
+        this.ds.world.clearLog();
+        this.lastLogKey = '';
+        this.uiTick(0, true);
+        this.toast('Shot and match log cleared');
+      }
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -1232,7 +1248,11 @@ public class ${cls} extends LinearOpMode {
       }
       const act = t.closest<HTMLElement>('[data-modal-act]')?.dataset.modalAct;
       if (!act) return;
-      if (act === 'results-again') {
+      if (act === 'export-shots') {
+        this.exportShots(this.ds.world.runIndex);
+      } else if (act === 'export-matches') {
+        this.exportMatches();
+      } else if (act === 'results-again') {
         this.audio.stopMatchTimer();
         this.ds.resetMatch({ alliance: this.ds.alliance, startIndex: this.ds.startIndex });
         this.resultsShownForMatch = false;
@@ -1497,6 +1517,20 @@ public class ${cls} extends LinearOpMode {
       : `<tr><td colspan="3" class="muted">No fouls</td></tr>`;
     const rpChip = (ok: boolean, label: string, progress: string) =>
       `<span class="rp-result ${ok ? 'ok' : ''}">${ok ? '✓' : '○'} ${label} <i>${progress}</i>${ok ? ' +1 RP' : ''}</span>`;
+    const runShots = w.shotLog.filter((x) => x.run === w.runIndex);
+    const st = shotStats(runShots);
+    const outLabel = (o: string) => o.replace('_', ' ');
+    const shotRows = runShots
+      .slice(-30)
+      .reverse()
+      .map(
+        (x) => `<tr><td>${x.id}</td><td>${x.t.toFixed(1)}s</td><td>${esc(x.kind)}</td><td>${x.distanceM.toFixed(2)}</td><td>${x.rpm.toFixed(0)}</td><td>${x.hoodDeg.toFixed(1)}°</td><td>${x.aimErrorDeg.toFixed(2)}°</td><td class="out-${x.outcome.toLowerCase()}">${esc(outLabel(x.outcome))}</td></tr>`
+      )
+      .join('');
+    const shotCard = `<div class="res-card wide">
+          <h4>SHOTS THIS MATCH <span>${st.shots} fired · ${st.scored} scored · ${st.accuracyPct.toFixed(0)}%</span></h4>
+          ${st.shots ? `<table class="restable comp logtable"><tr><th>Shot</th><th>Time</th><th>Ball</th><th>Dist m</th><th>RPM</th><th>Hood</th><th>Aim err</th><th>Outcome</th></tr>${shotRows}</table>${st.shots > 30 ? '<div class="muted">Showing the latest 30 shots — export the CSV for all shots.</div>' : ''}` : '<div class="muted">No shots launched in this match.</div>'}
+        </div>`;
     this.openModal(
       'results',
       `<div class="results-head">
@@ -1535,6 +1569,7 @@ public class ${cls} extends LinearOpMode {
             ${flowerRows}
           </table>
         </div>
+        ${shotCard}
         <div class="res-card">
           <h4>RANKING POINTS</h4>
           <div class="rp-list">
@@ -1551,6 +1586,8 @@ public class ${cls} extends LinearOpMode {
         </div>
       </div>
       <div class="modal-actions">
+        <button class="btn" data-modal-act="export-shots">Export Shots CSV</button>
+        <button class="btn" data-modal-act="export-matches">Export Matches CSV</button>
         <button class="btn" data-close>Inspect field</button>
         <button class="btn" data-modal-act="results-sandbox">Open Sandbox</button>
         <button class="btn primary" data-modal-act="results-again">Reset &amp; INIT Auto</button>
@@ -1753,6 +1790,93 @@ public class ${cls} extends LinearOpMode {
 
     if (this.rightTab === 'robot' || force) this.updateRobotPanel();
     if (this.rightTab === 'events' || force) this.updateEvents();
+    if (this.rightTab === 'log' || force) this.updateLogPanel();
+  }
+
+  private updateLogPanel(): void {
+    const w = this.ds.world;
+    const shots = w.shotLog;
+    const st = shotStats(shots);
+    const last = shots[shots.length - 1];
+    const lastMatch = w.matchLog[w.matchLog.length - 1];
+    const key = `${shots.length}:${st.scored}:${st.bouncedOut}:${st.missed}:${st.wrongCell}:${st.pending}:${last?.id ?? 0}:${last?.outcome ?? ''}:${w.matchLog.length}:${lastMatch?.id ?? 0}`;
+    if (key === this.lastLogKey) return;
+    this.lastLogKey = key;
+    const el = this.$('#log-pane');
+    const shotRows = shots
+      .slice(-20)
+      .reverse()
+      .map(
+        (s) => `<tr><td>${s.id}</td><td>${s.t.toFixed(1)}</td><td>${s.kind === 'pollen' ? 'P' : s.kind === 'nectarRed' ? 'R-N' : 'B-N'}</td><td>${s.distanceM.toFixed(2)}</td><td>${s.rpm.toFixed(0)}</td><td>${s.hoodDeg.toFixed(0)}°</td><td>${s.aimErrorDeg.toFixed(1)}°</td><td class="out-${s.outcome.toLowerCase()}">${esc(s.outcome.replace('_', ' '))}</td></tr>`
+      )
+      .join('');
+    const matchRows = w.matchLog
+      .slice(-12)
+      .reverse()
+      .map(
+        (m) => `<tr><td>${m.id}</td><td>${m.run}</td><td>${m.alliance.toUpperCase()}</td><td>${m.totalPts}</td><td>${m.tips}</td><td>${m.shots}</td><td>${m.shots ? Math.round(m.accuracyPct) + '%' : '—'}</td></tr>`
+      )
+      .join('');
+    el.innerHTML = `
+      <div class="log-summary">
+        <div class="log-big">${st.shots} shots · ${st.accuracyPct.toFixed(0)}% scored</div>
+        <div class="log-sub">${st.scored} scored · ${st.bouncedOut} bounced out · ${st.missed} missed${st.wrongCell ? ` · ${st.wrongCell} wrong cell` : ''}${st.pending ? ` · ${st.pending} in flight` : ''}</div>
+      </div>
+      <div class="log-actions">
+        <button class="btn small" data-log-act="export-shots">Export shots CSV</button>
+        <button class="btn small" data-log-act="export-matches">Export matches CSV</button>
+        <button class="btn small" data-log-act="clear-log">Clear log</button>
+      </div>
+      <div class="log-section-title">RECENT SHOTS</div>
+      ${recentShotsHtml(shotRows, st.shots)}
+      <div class="log-section-title">MATCHES (${w.matchLog.length})</div>
+      ${matchRows ? `<div class="log-table-wrap"><table class="logtable"><thead><tr><th>#</th><th>Run</th><th>All.</th><th>Pts</th><th>Tips</th><th>Shots</th><th>Acc.</th></tr></thead><tbody>${matchRows}</tbody></table></div>` : '<div class="muted">No completed matches yet.</div>'}
+    `;
+    function recentShotsHtml(rows: string, total: number): string {
+      if (!total) return '<div class="muted">No shots logged yet. Launch from the robot to record distance, RPM, hood, aim error and outcome.</div>';
+      return `<div class="log-table-wrap"><table class="logtable"><thead><tr><th>#</th><th>Time</th><th>Ball</th><th>Dist</th><th>RPM</th><th>Hood</th><th>Aim err</th><th>Outcome</th></tr></thead><tbody>${rows}</tbody></table></div>${total > 20 ? '<div class="muted">Showing the latest 20 shots — export the CSV for all shots.</div>' : ''}`;
+    }
+  }
+
+  private fileStamp(): string {
+    const d = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  }
+
+  private downloadCSV(filename: string, csv: string): void {
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  private exportShots(run?: number): void {
+    const w = this.ds.world;
+    const recs = run === undefined ? w.shotLog : w.shotLog.filter((s) => s.run === run);
+    if (!recs.length) {
+      this.toast('No shots logged yet', true);
+      return;
+    }
+    const tag = run === undefined ? 'session' : `run${run}`;
+    this.downloadCSV(`biobuzz-shots-${tag}-${this.fileStamp()}.csv`, shotLogToCSV(recs));
+    this.toast(`Exported ${recs.length} shot${recs.length === 1 ? '' : 's'} to CSV`);
+  }
+
+  private exportMatches(): void {
+    const recs = this.ds.world.matchLog;
+    if (!recs.length) {
+      this.toast('No completed matches logged yet', true);
+      return;
+    }
+    this.downloadCSV(`biobuzz-matches-${this.fileStamp()}.csv`, matchLogToCSV(recs));
+    this.toast(`Exported ${recs.length} match${recs.length === 1 ? '' : 'es'} to CSV`);
   }
 
   private updateEvents(): void {

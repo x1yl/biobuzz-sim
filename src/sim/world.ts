@@ -21,6 +21,7 @@ import {
 } from './field';
 import { Robot, RobotEvent } from './robot';
 import { clamp, DEG, RAD, wrapPi, wrapDeg, gauss, mulberry32 } from './math';
+import type { ShotRecord, MatchRecord, ShotOutcome } from './shotLog';
 import {
   HiveSolids,
   CellSolid,
@@ -88,6 +89,8 @@ export interface Ball {
   cellSide?: 'near' | 'far';
   /** last time ball was launched */
   launchT?: number;
+  /** shot-log record id for a ball launched by the robot */
+  launchId?: number;
   /** true for the 3 NECTAR staged in each upward CELL at field setup (they DO count toward tip weight) */
   staged?: boolean;
   /** alliance artifact tray a NECTAR is staged in (state 'tray') */
@@ -269,6 +272,15 @@ export class World {
   time = 0;
   shotsFired = 0;
   lastShot: { t: number; rpm: number; speed: number; angleDeg: number; kind: BallKind } | null = null;
+  // shot / match log (kept for the whole browser session; reset starts a new run)
+  shotLog: ShotRecord[] = [];
+  matchLog: MatchRecord[] = [];
+  private shotById = new Map<number, ShotRecord>();
+  private pendingShots = new Set<ShotRecord>();
+  private nextShotId = 1;
+  private nextMatchId = 1;
+  runIndex = 0;
+  currentStartLabel = '';
   driveslipAvg = 0;
   rng: () => number;
 
@@ -344,6 +356,10 @@ export class World {
     const legal = startsFor(alliance);
     const starts = mode === 'sandbox' ? [...legal, ...field.practiceStarts.filter((s) => s.alliance === alliance)] : legal;
     const st = starts[clamp(startIndex, 0, starts.length - 1)];
+    this.runIndex++;
+    this.currentStartLabel = st.id;
+    // any shot still in flight when the field resets never scored
+    for (const rec of [...this.pendingShots]) this.resolveShot(rec, 'MISSED');
     this.robot.reset(st.x, st.y, st.headingDeg, this.t);
     this.robot.servos.turret.target = turretAngleToPos(0, this.t);
     this.robot.servos.turret.angleDeg = 0;
@@ -581,6 +597,70 @@ export class World {
     this.addEvent('info', 'match', 'TELEOP ended — scoring settles once all robots and elements come to rest.');
   }
 
+  /** Record the outcome of a logged shot and stop tracking it as pending. */
+  private resolveShot(rec: ShotRecord, outcome: ShotOutcome, landedHive?: Alliance): void {
+    rec.outcome = outcome;
+    rec.flightTimeS = Math.max(0, this.time - rec.launchSimT);
+    if (landedHive !== undefined) rec.landedHive = landedHive;
+    this.pendingShots.delete(rec);
+  }
+
+  /** Classify shots that hit the floor, got collected, or timed out without entering a CELL. */
+  private stepShotLog(): void {
+    if (this.pendingShots.size === 0) return;
+    for (const rec of [...this.pendingShots]) {
+      const b = this.ballById.get(rec.ballId);
+      const age = this.time - rec.launchSimT;
+      if (!b) {
+        this.resolveShot(rec, 'MISSED');
+        continue;
+      }
+      if (b.state === 'cell') continue; // resolved in ballIntoCell
+      if (b.state === 'robot' || b.state === 'flower' || b.state === 'tray') {
+        this.resolveShot(rec, 'MISSED');
+        continue;
+      }
+      if (age > 0.35 && b.z <= b.r + 0.02 && Math.hypot(b.vx, b.vy, b.vz) < 0.25) {
+        this.resolveShot(rec, 'MISSED');
+        continue;
+      }
+      if (age > 6.0) this.resolveShot(rec, 'MISSED');
+    }
+  }
+
+  private recordMatch(s: ScoreBreakdown): void {
+    if (this.mode !== 'match') return;
+    const runShots = this.shotLog.filter((x) => x.run === this.runIndex);
+    const scored = runShots.filter((x) => x.outcome === 'SCORED').length;
+    const rec: MatchRecord = {
+      id: this.nextMatchId++,
+      run: this.runIndex,
+      alliance: this.alliance,
+      start: this.currentStartLabel,
+      autoPts: s.auto.total,
+      teleopPts: s.teleop.total,
+      totalPts: s.matchTotal,
+      autoLeave: s.auto.leave > 0,
+      autoPark: s.auto.park > 0,
+      teleopPark: s.teleop.park > 0,
+      tips: s.tipsTotal,
+      fouls: s.fouls.length,
+      foulPts: s.foulPointsToOpponent,
+      cellElements: s.cellCount,
+      gardenElements: s.gardenCount,
+      flowerOwnedPts: s.teleop.flowerOwned,
+      flowerBottomPts: s.teleop.flowerBottom,
+      shots: runShots.length,
+      scoredShots: scored,
+      accuracyPct: runShots.length ? (scored / runShots.length) * 100 : 0,
+      swarmRp: s.rp.swarm,
+      pollinator1Rp: s.rp.pollinator1,
+      pollinator2Rp: s.rp.pollinator2,
+    };
+    this.matchLog.push(rec);
+    if (this.matchLog.length > 200) this.matchLog.shift();
+  }
+
   private stepEndSettle(dt: number): void {
     if (!this.endSettlePending) return;
     this.endSettleT += dt;
@@ -600,7 +680,9 @@ export class World {
       this.awards.teleopPark = this.robotOverlapsRect(lz);
       if (this.awards.teleopPark) this.addEvent('good', 'score', 'TELEOP: PARK +5 (robot in LOADING ZONE)');
       else this.addEvent('info', 'score', 'TELEOP: no PARK (robot not in LOADING ZONE)');
+      for (const rec of [...this.pendingShots]) this.resolveShot(rec, 'MISSED');
       this.finalScore = this.computeScore();
+      this.recordMatch(this.finalScore);
       this.addEvent('info', 'match', 'Final score evaluated after all robots and elements came to rest.');
     }
   }
@@ -810,6 +892,7 @@ export class World {
       }
     }
 
+    this.stepShotLog();
     this.stepEndSettle(dt);
   }
 
@@ -1253,6 +1336,47 @@ export class World {
           b.bounceAnnounced = false;
           this.shotsFired++;
           this.lastShot = { t: this.time, rpm: avg, speed: exit, angleDeg: hoodAngle, kind: b.kind };
+          // ---- shot log: distance and aim error against the middle of our raised CELL ----
+          const ownUp = this.hiveSolids.up[this.alliance];
+          const openTW = 6.2 * IN; // planner aims 6.2 in up the opening plane from its lip
+          const aimX = ownUp.M0[0] + ownUp.wH[0] * openTW;
+          const aimY = ownUp.M0[1] + ownUp.wH[1] * openTW;
+          const toTargetX = aimX - mx;
+          const toTargetY = aimY - my;
+          const targetYaw = Math.atan2(toTargetY, toTargetX);
+          const departYaw = Math.atan2(b.vy, b.vx);
+          const shotRec: ShotRecord = {
+            id: this.nextShotId++,
+            run: this.runIndex,
+            ballId: b.id,
+            t: this.mode === 'match' ? this.matchElapsed : this.time,
+            launchSimT: this.time,
+            phase: this.mode === 'sandbox' ? 'sandbox' : this.phase,
+            kind: b.kind,
+            targetHive: this.alliance,
+            distanceM: Math.hypot(toTargetX, toTargetY),
+            rpm: avg,
+            hoodDeg: hoodAngle,
+            speedMps: exit,
+            aimErrorDeg: wrapDeg((departYaw - targetYaw) * RAD),
+            yawScatterDeg: yawErrDeg,
+            hoodScatterDeg: hoodErrDeg,
+            rpmScatter: rpmErr,
+            speedScatterPct: (spdScale - 1) * 100,
+            robotSpeedMps: Math.hypot(r.vx, r.vy),
+            outcome: 'PENDING',
+            landedHive: null,
+            flightTimeS: null,
+          };
+          b.launchId = shotRec.id;
+          this.shotLog.push(shotRec);
+          this.shotById.set(shotRec.id, shotRec);
+          this.pendingShots.add(shotRec);
+          if (this.shotLog.length > 2000) {
+            const old = this.shotLog.shift()!;
+            this.shotById.delete(old.id);
+            this.pendingShots.delete(old);
+          }
           this.chamberBall = null;
           // each ball takes a share `dip` of the flywheel speed; the velocity PID brings it back
           r.motors.shootL.speed *= 1 - dip;
@@ -1759,6 +1883,13 @@ export class World {
           b.trail = [];
           const hstate = this.hives[color];
           hstate.upCellBalls = hstate.upCellBalls.filter((id) => id !== b.id);
+          if (b.launchId !== undefined) {
+            const rec = this.shotById.get(b.launchId);
+            if (rec && (rec.outcome === 'SCORED' || rec.outcome === 'WRONG_CELL')) {
+              rec.outcome = 'BOUNCED_OUT';
+              rec.flightTimeS = Math.max(0, this.time - rec.launchSimT);
+            }
+          }
           this.addEvent('info', 'hive', `${labelKind(b.kind)} bounced back out of the ${color.toUpperCase()} HIVE ${side} CELL opening.`);
           exited = true;
           break;
@@ -1849,6 +1980,10 @@ export class World {
     b.cellRestT = 0;
     b.bounceAnnounced = false;
     b.trail = [];
+    if (b.launchId !== undefined) {
+      const rec = this.shotById.get(b.launchId);
+      if (rec) this.resolveShot(rec, color === this.alliance ? 'SCORED' : 'WRONG_CELL', color);
+    }
     const frame = this.cellFrame(color, side);
     b.x -= frame.ez[0] * 0.002;
     b.y -= frame.ez[1] * 0.002;
@@ -2482,6 +2617,14 @@ export class World {
     this.imuDriftDeg = 0;
     this.prevPose = { x, y, heading: headingDeg * DEG };
     this.addEvent('info', 'sandbox', `Robot teleported to (${(x / IN).toFixed(1)} in, ${(y / IN).toFixed(1)} in, ${headingDeg.toFixed(0)}°).`);
+  }
+
+  /** Clear all logged shots and match summaries (UI "Clear log"). */
+  clearLog(): void {
+    this.shotLog = [];
+    this.matchLog = [];
+    this.shotById.clear();
+    this.pendingShots.clear();
   }
 
   clearFaults(): void {
