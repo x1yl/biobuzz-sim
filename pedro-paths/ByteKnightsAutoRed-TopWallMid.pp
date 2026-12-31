@@ -3,7 +3,7 @@
   "timestamp": "2026-12-31T05:10:44.240Z",
   "startPoint": {
     "x": 58.94,
-    "y": 133.7,
+    "y": 133.65,
     "name": "Red Start (top wall mid)",
     "locked": false,
     "headingDeg": -90
@@ -404,7 +404,7 @@
     "kFriction": 0.85,
     "rLength": 17.1,
     "rWidth": 13.5,
-    "drivetrainOffsetX": -0.75,
+    "drivetrainOffsetX": -0.7,
     "drivetrainOffsetY": 0,
     "safetyMargin": 1.5,
     "maxAcceleration": 50,

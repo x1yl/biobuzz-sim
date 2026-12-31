@@ -2,7 +2,7 @@
   "version": "2.0.0",
   "timestamp": "2026-12-31T05:10:44.243Z",
   "startPoint": {
-    "x": 7.8,
+    "x": 7.85,
     "y": 80.55,
     "name": "Red Start (left wall mid)",
     "locked": false,
@@ -400,7 +400,7 @@
     "kFriction": 0.85,
     "rLength": 17.1,
     "rWidth": 13.5,
-    "drivetrainOffsetX": -0.75,
+    "drivetrainOffsetX": -0.7,
     "drivetrainOffsetY": 0,
     "safetyMargin": 1.5,
     "maxAcceleration": 50,
