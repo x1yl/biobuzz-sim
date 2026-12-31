@@ -3,7 +3,7 @@
   "timestamp": "2026-12-31T05:10:44.237Z",
   "startPoint": {
     "x": 45.16,
-    "y": 7.29,
+    "y": 7.8,
     "name": "Red Start (bottom wall mid)",
     "locked": false,
     "headingDeg": 90

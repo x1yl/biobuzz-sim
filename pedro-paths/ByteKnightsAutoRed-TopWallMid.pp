@@ -3,7 +3,7 @@
   "timestamp": "2026-12-31T05:10:44.240Z",
   "startPoint": {
     "x": 58.94,
-    "y": 134.21,
+    "y": 133.7,
     "name": "Red Start (top wall mid)",
     "locked": false,
     "headingDeg": -90
@@ -25,8 +25,12 @@
       },
       "controlPoints": [
         {
+          "x": 61,
+          "y": 112
+        },
+        {
           "x": 20,
-          "y": 100
+          "y": 116
         }
       ],
       "heading": {

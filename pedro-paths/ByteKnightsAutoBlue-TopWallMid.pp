@@ -3,7 +3,7 @@
   "timestamp": "2026-12-31T05:10:44.232Z",
   "startPoint": {
     "x": 96.34,
-    "y": 134.21,
+    "y": 133.7,
     "name": "Blue Start (top wall mid)",
     "locked": false,
     "headingDeg": 270
@@ -25,8 +25,8 @@
       },
       "controlPoints": [
         {
-          "x": 109.5,
-          "y": 128.75
+          "x": 109,
+          "y": 128
         }
       ],
       "heading": {

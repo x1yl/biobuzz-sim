@@ -2,7 +2,7 @@
   "version": "2.0.0",
   "timestamp": "2026-12-31T05:10:44.230Z",
   "startPoint": {
-    "x": 134.21,
+    "x": 133.7,
     "y": 15.63,
     "name": "Blue Start (right wall lower)",
     "locked": false,
@@ -25,8 +25,8 @@
       },
       "controlPoints": [
         {
-          "x": 130.75,
-          "y": 65.75
+          "x": 120,
+          "y": 68
         }
       ],
       "heading": {

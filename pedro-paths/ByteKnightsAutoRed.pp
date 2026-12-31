@@ -2,7 +2,7 @@
   "version": "2.0.0",
   "timestamp": "2026-12-31T05:10:44.243Z",
   "startPoint": {
-    "x": 7.35,
+    "x": 7.8,
     "y": 80.55,
     "name": "Red Start (left wall mid)",
     "locked": false,
@@ -25,8 +25,8 @@
       },
       "controlPoints": [
         {
-          "x": 12.75,
-          "y": 55.75
+          "x": 20,
+          "y": 56
         }
       ],
       "heading": {
