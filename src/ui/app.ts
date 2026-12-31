@@ -182,6 +182,11 @@ const TUNE_GROUPS: { title: string; items: TuneItem[] }[] = [
       { path: 'sensors.llBearingNoiseDeg', label: 'Limelight bearing noise σ', min: 0, max: 3, step: 0.05, unit: '°' },
       { path: 'sensors.llDistNoiseM', label: 'Limelight distance noise σ', min: 0, max: 0.25, step: 0.005, unit: 'm' },
       { path: 'sensors.llLatencyS', label: 'Limelight latency', min: 0, max: 0.2, step: 0.005, unit: 's' },
+      { path: 'sensors.llDropoutRatePerS', label: 'Limelight dropout rate', min: 0, max: 2, step: 0.05, unit: '/s' },
+      { path: 'sensors.llDropoutS', label: 'Limelight dropout duration', min: 0.02, max: 1, step: 0.02, unit: 's' },
+      { path: 'sensors.llMisreadRatePerS', label: 'Limelight tag-ID misread rate', min: 0, max: 2, step: 0.05, unit: '/s' },
+      { path: 'sensors.llWrongCellRatePerS', label: 'Limelight wrong-CELL rate', min: 0, max: 1, step: 0.02, unit: '/s' },
+      { path: 'sensors.llGlitchHoldS', label: 'Limelight misread hold time', min: 0.02, max: 0.6, step: 0.01, unit: 's' },
       { path: 'sensors.odomSlipDuringAccel', label: 'Odometry accel slip', min: 0, max: 1, step: 0.05 },
       { path: 'sensors.imuDriftDegPerS', label: 'IMU drift', min: 0, max: 1, step: 0.01, unit: '°/s' },
     ],
@@ -206,7 +211,7 @@ const FAILURE_TOGGLES: { path: string; label: string; desc: string }[] = [
   { path: 'failures.collisionDamage', label: 'Collision stress', desc: 'High-speed wall impacts can disturb mechanisms / slip odometry.' },
   { path: 'failures.ballBounce', label: 'Ball bounce & ricochet', desc: 'Balls collide with hive cells, robots and each other.' },
   { path: 'failures.odometryRealistic', label: 'Realistic odometry', desc: 'Wheel-slip scale error, noise, IMU drift on Pinpoint.' },
-  { path: 'failures.limelightRealistic', label: 'Realistic Limelight', desc: 'Latency, noise, FOV and target filtering.' },
+  { path: 'failures.limelightRealistic', label: 'Realistic Limelight', desc: 'Latency, noise, FOV, target filtering, dropouts, tag-ID misreads and wrong-CELL detections.' },
 ];
 
 function getPath(obj: any, path: string): any {

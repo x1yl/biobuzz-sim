@@ -266,6 +266,10 @@ export class World {
   ll: LimelightReading = { tv: 0, tx: 0, ty: 0, ta: 0, tid: 0, dist: 0, targetKind: 'none', hiveColor: 'none' };
   llBuffer: { t: number; reading: LimelightReading }[] = [];
   llFilter: { tv: number; tx: number; ty: number; dist: number; id: number; age: number } = { tv: 0, tx: 0, ty: 0, dist: 0, id: -1, age: 0 };
+  private llDropoutT = 0;
+  private llGlitchT = 0;
+  private llGlitchMode: 'none' | 'misread' | 'wrong-cell' = 'none';
+  private llGlitchTid = 0;
   colorReading: ColorReading = { active: false, kind: null, r: 0, g: 0, b: 0, alpha: 0, distanceCm: 8 };
   private prevPose = { x: 0, y: 0, heading: 0 };
 
@@ -394,6 +398,10 @@ export class World {
     this.imuDriftDeg = 0;
     this.llBuffer = [];
     this.llFilter = { tv: 0, tx: 0, ty: 0, dist: 0, id: -1, age: 99 };
+    this.llDropoutT = 0;
+    this.llGlitchT = 0;
+    this.llGlitchMode = 'none';
+    this.llGlitchTid = 0;
     this.colourReset();
     this.stageField(true);
     this.updateCarriedBalls();
@@ -2318,6 +2326,8 @@ export class World {
       // rotated rigidly with the HIVE pivot just like the rendered GLB)
       let bestScore = -1;
       let best: LimelightReading | null = null;
+      let decoy: LimelightReading | null = null;
+      let decoyScore = -1;
       const flipAngle = (color: Alliance) => (color === 'red' ? 1 : -1) * (Math.PI / 3);
       const restUp = (color: Alliance): 'near' | 'far' => (color === 'red' ? 'near' : 'far');
       for (const color of ['red', 'blue'] as Alliance[]) {
@@ -2360,25 +2370,86 @@ export class World {
           const ids = side === 'far' ? hive.def.tagUpFar : hive.def.tagUpNear;
           // report the tag closest to the centre of the 4-tag cluster
           const id = ids.reduce((bestId, cand) => (Math.abs(cand - (ids[0] + 1.5)) < Math.abs(bestId - (ids[0] + 1.5)) ? cand : bestId), ids[0]);
+          const candReading: LimelightReading = { tv: 1, tx: txDeg, ty: tyDeg, ta, tid: id, dist: range, targetKind: side, hiveColor: color };
           // Simulated Limelight pipeline is tuned to our alliance's raised CELL tags only.
-          // (A real pipeline would filter fiducials by ID family; returning an opponent CELL or
-          // the lower CELL here would send auto-aim to the wrong HIVE.)
-          if (!(isUp && color === this.alliance)) continue;
+          // Realistic-mode wrong-CELL detections can instead pick one of the other visible
+          // clusters (opponent CELL or our lower CELL) from the `decoy` candidates below.
+          if (!(isUp && color === this.alliance)) {
+            if (ta > decoyScore) {
+              decoyScore = ta;
+              decoy = candReading;
+            }
+            continue;
+          }
           const score = ta;
           if (score > bestScore) {
             bestScore = score;
-            best = { tv: 1, tx: txDeg, ty: tyDeg, ta, tid: id, dist: range, targetKind: side, hiveColor: color };
+            best = candReading;
           }
         }
       }
       if (best) {
         reading = best;
         if (t.failures.limelightRealistic) {
-          reading.tx += gauss(this.rng) * s.llBearingNoiseDeg;
-          reading.ty += gauss(this.rng) * s.llBearingNoiseDeg;
-          reading.dist = Math.max(0.2, reading.dist + gauss(this.rng) * s.llDistNoiseM);
+          const misreadId = (r0: LimelightReading): number => {
+            const h = this.hives[r0.hiveColor as Alliance];
+            const ids = r0.targetKind === 'far' ? h.def.tagUpFar : h.def.tagUpNear;
+            const others = ids.filter((x) => x !== r0.tid);
+            return others.length ? others[Math.floor(this.rng() * others.length) % others.length] : r0.tid;
+          };
+          if (this.llGlitchT > 0) {
+            this.llGlitchT -= dt;
+            if (this.llGlitchMode === 'wrong-cell' && decoy) {
+              reading = { ...decoy };
+            } else if (this.llGlitchMode === 'misread') {
+              reading = { ...reading, tid: this.llGlitchTid || misreadId(reading) };
+            }
+            if (this.llGlitchT <= 0) {
+              this.llGlitchMode = 'none';
+              this.llGlitchTid = 0;
+            }
+          } else if (this.llDropoutT <= 0) {
+            const rDrop = 1 - Math.exp(-Math.max(0, s.llDropoutRatePerS) * dt);
+            const rCell = 1 - Math.exp(-Math.max(0, s.llWrongCellRatePerS) * dt);
+            const rMis = 1 - Math.exp(-Math.max(0, s.llMisreadRatePerS) * dt);
+            const roll = this.rng();
+            if (roll < rDrop) {
+              this.llDropoutT = Math.max(0.02, s.llDropoutS * (0.7 + 0.6 * this.rng()));
+            } else if (roll < rDrop + rCell && decoy) {
+              this.llGlitchMode = 'wrong-cell';
+              this.llGlitchT = Math.max(0.02, s.llGlitchHoldS);
+              reading = { ...decoy };
+            } else if (roll < rDrop + rCell + rMis) {
+              this.llGlitchMode = 'misread';
+              this.llGlitchT = Math.max(0.02, s.llGlitchHoldS);
+              this.llGlitchTid = misreadId(reading);
+              reading = { ...reading, tid: this.llGlitchTid };
+            }
+          }
+          if (this.llDropoutT > 0) {
+            this.llDropoutT -= dt;
+            reading = { ...reading, tv: 0 };
+            if (this.llDropoutT <= 0) this.llDropoutT = 0;
+          } else if (reading.tv) {
+            reading.tx += gauss(this.rng) * s.llBearingNoiseDeg;
+            reading.ty += gauss(this.rng) * s.llBearingNoiseDeg;
+            reading.dist = Math.max(0.2, reading.dist + gauss(this.rng) * s.llDistNoiseM);
+          }
+          // occlusion if robot is right under the hive? skip
         }
-        // occlusion if robot is right under the hive? skip
+      } else if (t.failures.limelightRealistic) {
+        if (this.llGlitchT > 0) this.llGlitchT = Math.max(0, this.llGlitchT - dt);
+        if (this.llDropoutT > 0) this.llDropoutT = Math.max(0, this.llDropoutT - dt);
+        if (this.llGlitchT <= 0) {
+          this.llGlitchMode = 'none';
+          this.llGlitchTid = 0;
+        }
+      }
+      if (!t.failures.limelightRealistic) {
+        this.llDropoutT = 0;
+        this.llGlitchT = 0;
+        this.llGlitchMode = 'none';
+        this.llGlitchTid = 0;
       }
     }
     // latency buffer

@@ -177,6 +177,11 @@ export interface Tunables {
     llBearingNoiseDeg: number;
     llDistNoiseM: number;
     llTargetSmoothing: number; // 0 = raw, higher = internal average
+    llDropoutRatePerS: number; // realistic mode: expected target-dropout events per second
+    llDropoutS: number; // realistic mode: duration of each dropout
+    llMisreadRatePerS: number; // realistic mode: wrong tag-ID events per second
+    llWrongCellRatePerS: number; // realistic mode: wrong-CELL detections per second
+    llGlitchHoldS: number; // realistic mode: how long a misread / wrong-CELL reading persists
     llDisabled: boolean;
     // goBILDA Pinpoint V2 odometry pods (3110-0001-0002 4-Bar Pod, 32 mm wheel)
     podWheelDiameterM: number;
@@ -403,6 +408,11 @@ export function defaultTunables(): Tunables {
       llBearingNoiseDeg: 0.35,
       llDistNoiseM: 0.035,
       llTargetSmoothing: 0.35,
+      llDropoutRatePerS: 0.25,
+      llDropoutS: 0.18,
+      llMisreadRatePerS: 0.35,
+      llWrongCellRatePerS: 0.10,
+      llGlitchHoldS: 0.14,
       llDisabled: false,
       podWheelDiameterM: 0.032, // 3110-0001-0002 4-Bar Odometry Pod (32 mm wheel)
       podFwdOffsetM: 0.1395, // programmer sheet: pinpoint.setOffsets(139.5, 20.0, MM), X = forward wheel
